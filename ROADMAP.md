@@ -51,14 +51,14 @@ A living plan. PRs that move items forward get a fast-review promise.
 
 ## M5 — Spatial anchoring (pin a window in space)
 - [x] Mag correction enabled by default (was opt-in in M3)
-- [x] Gyro bias estimator (1024-sample sliding window, populated only on stationary samples)
+- [x] Gyro bias estimator (200-sample prime, then a 2 s EMA; populated only on stationary samples)
 - [x] Stationary detector (|gyro|<0.04 rad/s & |a-G|<0.6 m/s² for 150ms)
 - [x] Position integrator (double-integrate accel in world frame + ZUPT)
 - [x] SpatialAnchor state machine (Booting -> Calibrating -> Running)
 - [x] SetAnchorHere() rebases world origin to current pose
 - [x] CLI hotkeys (Space=anchor, R=reset, S=status, Q=quit)
 - [x] FreePIE UDP emit extended to ship raw position + orientation (flags=0x03)
-- [x] 52/52 unit tests pass
+- [x] Unit tests pass (`dotnet test` — 52 at this milestone, 361 now)
 - [x] docs/M5-SPATIAL-ANCHORING.md with calibration recipe
 - [x] Real-device verification: # streaming from Rokid Max (VID=0x04D2 PID=0x162F) ✓
 
@@ -68,7 +68,7 @@ A living plan. PRs that move items forward get a fast-review promise.
 - [x] JSON settings persistence in %APPDATA%\RokidDiyStation\settings.json (atomic write)
 - [x] Single-instance via named Mutex + named-pipe "show" signal
 - [x] Autostart via HKCU\…\Run (verified enable/disable round-trip)
-- [x] Global hotkeys via Win32 RegisterHotKey (Space=anchor, R=reset, C=recenter)
+- [x] Global hotkeys via Win32 RegisterHotKey (originally Space / R / C; now the four-modifier combinations in the README, with a fallback chain)
 - [x] TrackingService owns SpatialAnchor + emitter on a background thread; 5 Hz UI status
 - [x] OrientationSmoother (EMA) plumbed between anchor and emitter
 - [x] OrientationSmoother, AppSettings, SettingsService, AxisRemap tests
@@ -90,9 +90,9 @@ Micro-OLED display, so the window stays put as you move your head.
       glasses' display, DWM-composition-free (flip model), 60 FPS
 - [x] `SpatialAnchor` drives the panel's world pose from the fused IMU
 - [x] Anchor actions differentiated:
-  - [x] `Ctrl+Space` — re-pin the panel at the current gaze
-  - [x] `Ctrl+R` — forget the panel (drop the reference, keep calibration)
-  - [x] `Ctrl+C` — recenter the world origin **and** re-pin
+  - [x] `Ctrl+Space` — re-pin the panel at the current gaze (now `Ctrl+Shift+Win+Alt+Space`)
+  - [x] `Ctrl+R` — forget the panel (drop the reference, keep calibration) (now `Ctrl+Shift+Win+Alt+R`)
+  - [x] `Ctrl+C` — recenter the world origin **and** re-pin (now `Ctrl+Shift+Win+Alt+C`)
 - [x] `DisplayGuard` — hide the panel the instant the glasses are
       unplugged, so DWM cannot relocate it over the user's screen
 - [x] HLSL shaders compiled to DXBC at build time and embedded
@@ -113,7 +113,7 @@ Micro-OLED display, so the window stays put as you move your head.
 - [x] JSON settings persistence in %APPDATA%\RokidDiyStation\settings.json (atomic write)
 - [x] Single-instance via named Mutex + named-pipe "show" signal
 - [x] Autostart via HKCU\…\Run (verified enable/disable round-trip)
-- [x] Global hotkeys via Win32 RegisterHotKey (Space=anchor, R=reset, C=recenter)
+- [x] Global hotkeys via Win32 RegisterHotKey (originally Space / R / C; now the four-modifier combinations in the README, with a fallback chain)
 - [x] TrackingService owns SpatialAnchor + emitter on a background thread; 5 Hz UI status
 - [x] OrientationSmoother (EMA) plumbed between anchor and emitter
 - [x] OrientationSmoother, AppSettings, SettingsService, AxisRemap tests
@@ -173,6 +173,26 @@ lands where that cursor is.
       target of `(400, 300)` — a 1 CSS px error — and the workbench of real
       VS Code received exactly one `keydown/keypress/keyup` for one physical
       keystroke, all `isTrusted=true`
+
+## Double tap and mid-session calibration (ported from the macOS build)
+
+- [x] `TapDetector` ported from `Sources/RokidKit/TapDetector.swift`
+      with the thresholds measured on this hardware: a 2500 °/s² gyro
+      derivative, a 3 m/s² shock gate, a 750 ms sequence window
+- [x] Double tap recentres **and** re-anchors:
+      `SpatialAnchorService.Recenter()` is `SetAnchorHere()` followed by
+      `AnchorHere()`, so the origin moves and the panel is re-pinned in
+      the new frame
+- [x] `DoubleTapRecenter` setting (on by default) in Settings →
+      Tracking, pushed to the tracker when the settings are saved
+- [x] Mid-session calibration: `SpatialAnchor.BeginCalibration()`,
+      reachable from the hotkey, the settings button and the tray menu;
+      it keeps the origin and the panel, and recentres once the bias is
+      trustworthy
+- [x] Diagnostics for both: `[tap]`, `CAL 1s`,
+      `Calibrated — gyro bias …` and `Re-anchor: …`
+- [x] Hardware-verified: ten physical double taps on the glasses, and a
+      calibration driven from the hotkey with the glasses set down
 
 ## M9 — Niceties
 - [ ] WebSocket emitter (browser/Three.js demo)

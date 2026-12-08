@@ -20,10 +20,12 @@ in three layers:
 1. **Mag correction (M5.1)**: keeps the absolute heading stable.
    Without this the orientation drifts in yaw within minutes and
    any "pinned" object slowly rotates out of view.
-2. **Gyro bias subtraction (M5.2)**: averages the gyro offset
-   during a 2-3 second stationary calibration at startup, then
-   subtracts it from every subsequent sample so the orientation
-   doesn't drift from the bias.
+2. **Gyro bias subtraction (M5.2)**: averages the gyro offset over
+   the stationary samples at startup - the first 200 are a straight
+   average, after which a 2 s exponential moving average keeps
+   following the thermal drift - and subtracts the current estimate
+   from every subsequent sample, so the orientation does not drift
+   from the bias.
 3. **Zero-velocity updates (M5.3 + M5.4)**: a stationary detector
    fires when `|gyro| < 0.04 rad/s` and `|accel| ≈ g` for 150 ms.
    While stationary, velocity is forced to zero and the position
@@ -114,6 +116,26 @@ this keeps the world origin, the position and the pinned panel, so
 nothing jumps when it starts; when the estimate is trustworthy again
 the view is recentred.
 
+### Double-tap to recenter
+
+Two quick taps on the frame do what the recenter hotkey does, with no
+keyboard involved.  `TapDetector` counts the gesture from the gyro
+stream; `TrackingService` acts on a count of exactly 2 and calls
+`Recenter()`, which is two things in order:
+
+1. `SpatialAnchor.SetAnchorHere()` - the world origin moves to the
+   current pose, so the head reads `(0, 0, 0)` and identity again;
+2. `SpatialAnchorService.AnchorHere()` - the panel is re-pinned at the
+   new gaze.
+
+Both halves are needed.  The panel's pose is stored in the anchor
+frame, so rebasing the origin without re-pinning would leave the panel
+a frame stale - a visible lurch rather than a recentre.  The gesture is
+the setting **Double-tap the glasses to recenter** (`DoubleTapRecenter`,
+on by default, Settings → Tracking).  The detector is fed even when the
+gesture is off, so the `[tap]` telemetry still reports what the IMU saw
+while the thresholds are tuned.
+
 ### Reading the diagnostic log
 
 Both features report themselves in
@@ -141,6 +163,20 @@ Only stationary samples are folded into the bias, so a count that stops
 moving means the glasses are still being handled; when the estimate is
 trustworthy the log switches to `Calibrated — gyro bias x, y, z °/s`
 and the view is recentred.
+
+A recenter - from the hotkey, the tray menu, or a double tap - logs both
+of its halves together:
+
+```
+Re-anchor: origin euler (-176.5,24.6,-163.7)° -> (0.0,-0.0,0.0)°; panel dir (0.26,0.42,0.87) -> (0.00,0.00,-1.00); off-gaze 0.0° -> 0.0°
+```
+
+The two direction vectors are measured in *different* frames (the old
+one before the rebase, the new one after it), so they are not directly
+comparable; the panel-to-gaze angle is frame-invariant, which is why it
+is reported.  It is 0 on both sides when the panel was already on the
+gaze - pinning puts it there - and nonzero before only if the head
+turned away from the panel since it was pinned.
 
 ## Hand-verified end-to-end
 

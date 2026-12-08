@@ -67,6 +67,12 @@ reports mirroring, flipping and clipping as a pass, which is exactly why
   Mahony filter
 - **Pins the virtual display in 3D space** on the glasses' Micro-OLED, so
   it tracks the world rather than the eyes
+- **Double-tap the glasses to recentre** — the gesture is read from the
+  gyro stream, so the panel comes back with your hands full; the same
+  action re-anchors the world origin and re-pins the panel
+- **Re-learns the gyro bias mid-session** — one hotkey, settings button or
+  tray item; a measured session's drift fell from about 3.3 °/min to
+  0.14 °/min
 - **Resizable panel** — the panel can cover anything from 25 % to 100 % of
   the glasses' field of view, adjustable live with a slider
 - **Draws a custom 3D mouse cursor** in the scene, with an adjustable size
@@ -177,10 +183,13 @@ owned by other applications and fail silently when they are:
 | **Bring the mouse back** | `Ctrl+Shift+Win+Alt+G` |
 
 Each action registers a **list of candidates**. If the first is already
-taken by the OS or another app, the next is tried — the settings window
-log names the combination that was actually bound. On the reference
-machine, `Ctrl+Shift+Win+Alt+Space` was already owned by Windows, so
-`Ctrl+Shift+Win+Alt+F1` was used instead.
+taken by the OS or another app, the next is tried — the tray menu and
+the settings window name the combination that was actually bound, and
+the log records it as `Hotkey <combination> bound to "<action>"`. On the
+reference machine, `Ctrl+Shift+Win+Alt+Space` was already owned by
+Windows, so `Ctrl+Shift+Win+Alt+F1` was used instead. If every candidate
+is taken, the item says `(not registered)` instead of naming a key the
+app does not hold.
 
 **"Bring the mouse back"** exists because the virtual display sits at
 negative coordinates: when the cursor crosses onto it, it leaves your
@@ -217,6 +226,9 @@ Right-click the cyan "R" in the system tray:
 | Calibrate the gyro | Re-learns the gyro bias from stillness |
 | **Reload the app** | Restarts the app in place |
 | Quit | Exits |
+
+Each item that has a shortcut shows the combination that is actually
+bound, so a fallback is visible without opening the log.
 
 ### About "Reload the app"
 
@@ -395,6 +407,10 @@ These are real, and they are not hidden:
   or use `Win+Shift+Arrow`.
 - **The system tray stays on the primary display.** A secondary monitor
   gets the Start button but no tray.
+- **The gyro drifts, and a calibration does not survive a restart.**
+  The bias is re-learned per session. If the panel starts sliding, set
+  the glasses down and run *Calibrate the gyro*, or double-tap to put
+  the panel back in front of you.
 - **The 3D cursor can lag the OS cursor by one frame**, since it is
   updated on the render tick.
 - **The cursor shape is static.** It does not become an I-beam over text.
@@ -407,13 +423,18 @@ These are real, and they are not hidden:
 
 | Document | What it covers |
 | --- | --- |
+| [M16 — Startup gate](docs/M16-STARTUP-GATE.md) | Why the app refuses to start without the glasses and the driver |
+| [M15 — Two-monitor close](docs/M15-ISSUE-2-TWO-MONITOR-CLOSE.md) | Closing with two monitors attached, and what it left behind |
+| [M14 — Virtual display lifecycle](docs/M14-VIRTUAL-DISPLAY-LIFECYCLE.md) | Attaching and detaching the virtual display without tearing the adapter down |
+| [M13 — Reload and panel scale](docs/M13-RELOAD-AND-PANEL-SCALE.md) | Restarting the app in place, and the panel's size setting |
 | [M12 — True Spatial Display](docs/M12-TRUE-SPATIAL-DISPLAY.md) | The architecture, why the virtual display driver is back on the table, and the honest costs |
 | [M11 — Custom Hardware Cursor](docs/M11-CUSTOM-HARDWARE-CURSOR.md) | Mapping the physical mouse onto the spatial panel |
 | [M10 — Input Layer Stack](docs/M10-INPUT-LAYER-STACK.md) | The input bridge, and why the OS now does the work instead |
 | [M9 — Spatial Pointer Bridge](docs/M9-SPATIAL-POINTER-BRIDGE.md) | The pointer mapping |
 | [M8 — Interactive Panel](docs/M8-INTERACTIVE-PANEL.md) | Why the first two attempts failed |
 | [M7 — Full-screen anchoring limits](docs/M7-FULL-SCREEN-ANCHORING-LIMITS.md) | The Windows CCD rules and why they bite |
-| [M5 — Spatial anchoring](docs/M5-SPATIAL-ANCHORING.md) | The anchor maths and the calibration recipe |
+| [M6 — Tray app](docs/M6-TRAY-APP.md) | The settings window, the global hotkeys and their fallbacks, and the log |
+| [M5 — Spatial anchoring](docs/M5-SPATIAL-ANCHORING.md) | The anchor maths, the calibration recipe, and the double-tap gesture |
 | [PROTOCOL.md](docs/PROTOCOL.md) | The USB HID packet layout, byte by byte |
 | [ROADMAP.md](ROADMAP.md) | What is done and what is next |
 
