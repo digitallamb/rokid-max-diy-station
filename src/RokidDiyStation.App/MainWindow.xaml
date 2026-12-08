@@ -40,8 +40,19 @@
                             Padding="10,4" Margin="0,0,6,0" Background="#FF37474F" Foreground="White"
                             BorderThickness="0" Cursor="Hand" ToolTip="Reset anchor (Ctrl+Shift+Win+Alt+R)"/>
                     <Button x:Name="RecenterBtn" Content="Recenter" Click="OnRecenterClick"
-                            Padding="10,4" Background="#FF455A64" Foreground="White"
+                            Padding="10,4" Margin="0,0,6,0" Background="#FF455A64" Foreground="White"
                             BorderThickness="0" Cursor="Hand" ToolTip="Recenter view (Ctrl+Shift+Win+Alt+C)"/>
+                    <!--
+                        Re-learning the gyro bias.  It is next to
+                        Recenter because the two are used together: the
+                        bias is what makes the panel drift, and
+                        recentring is what puts it back once the bias
+                        has been learned.
+                    -->
+                    <Button x:Name="CalibrateBtn" Content="Calibrate" Click="OnCalibrateClick"
+                            Padding="10,4" Background="#FF4E342E" Foreground="White"
+                            BorderThickness="0" Cursor="Hand"
+                            ToolTip="Put the glasses down and hold still — learn the gyro bias (Ctrl+Shift+Win+Alt+K)"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -227,6 +238,14 @@
                     "vertical is smooth, horizontal stutters" symptom.
                 -->
                 <CheckBox x:Name="RawPosBox"   Content="Emit head position (Raw X/Y/Z in metres)" IsChecked="True" Margin="0,0,0,4"/>
+                <!--
+                    A double tap on the glasses recentres the view.  It
+                    is read from the gyro stream, so it works with the
+                    hands full and the keyboard out of reach - which is
+                    the situation a drifted panel creates.
+                -->
+                <CheckBox x:Name="DoubleTapBox" Content="Double-tap the glasses to recenter" IsChecked="True" Margin="0,0,0,4"
+                          ToolTip="Two quick taps on the frame put the panel back in front of you. Read from the gyro, so no keyboard is needed."/>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                     <TextBlock Text="FOV: " VerticalAlignment="Center"/>
                     <TextBlock x:Name="FovLabel" Text="60°" VerticalAlignment="Center" MinWidth="40"/>
@@ -255,7 +274,7 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
-                    <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                    <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
                 </Grid.RowDefinitions>
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Set anchor here" VerticalAlignment="Center"/>
                 <TextBlock Grid.Row="0" Grid.Column="1" Text="Ctrl+Shift+Win+Alt+Space" Foreground="#FF64B5F6"/>
@@ -263,12 +282,14 @@
                 <TextBlock Grid.Row="1" Grid.Column="1" Text="Ctrl+Shift+Win+Alt+R" Foreground="#FF64B5F6"/>
                 <TextBlock Grid.Row="2" Grid.Column="0" Text="Recenter view" VerticalAlignment="Center"/>
                 <TextBlock Grid.Row="2" Grid.Column="1" Text="Ctrl+Shift+Win+Alt+C" Foreground="#FF64B5F6"/>
-                <TextBlock Grid.Row="3" Grid.Column="0" Text="Show/hide this window" VerticalAlignment="Center" Margin="0,4,0,0"/>
-                <TextBlock Grid.Row="3" Grid.Column="1" Text="Ctrl+Shift+Win+Alt+H" Foreground="#FF64B5F6" Margin="0,4,0,0"/>
-                <TextBlock Grid.Row="4" Grid.Column="0" Text="Bring the mouse back" VerticalAlignment="Center" Margin="0,4,0,0"/>
-                <TextBlock Grid.Row="4" Grid.Column="1" Text="Ctrl+Shift+Win+Alt+G" Foreground="#FF64B5F6" Margin="0,4,0,0"/>
-                <TextBlock Grid.Row="5" Grid.Column="0" Text="" VerticalAlignment="Center" Margin="0,6,0,0"/>
-                <TextBlock Grid.Row="5" Grid.Column="1" Text="If a combination is already taken by another app, an alternate is used and the log says which one." Foreground="#FF9E9E9E" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="Calibrate the gyro" VerticalAlignment="Center" Margin="0,4,0,0"/>
+                <TextBlock Grid.Row="3" Grid.Column="1" Text="Ctrl+Shift+Win+Alt+K" Foreground="#FF64B5F6" Margin="0,4,0,0"/>
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="Show/hide this window" VerticalAlignment="Center" Margin="0,4,0,0"/>
+                <TextBlock Grid.Row="4" Grid.Column="1" Text="Ctrl+Shift+Win+Alt+H" Foreground="#FF64B5F6" Margin="0,4,0,0"/>
+                <TextBlock Grid.Row="5" Grid.Column="0" Text="Bring the mouse back" VerticalAlignment="Center" Margin="0,4,0,0"/>
+                <TextBlock Grid.Row="5" Grid.Column="1" Text="Ctrl+Shift+Win+Alt+G" Foreground="#FF64B5F6" Margin="0,4,0,0"/>
+                <TextBlock Grid.Row="6" Grid.Column="0" Text="" VerticalAlignment="Center" Margin="0,6,0,0"/>
+                <TextBlock Grid.Row="6" Grid.Column="1" Text="If a combination is already taken by another app, an alternate is used and the log says which one." Foreground="#FF9E9E9E" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
             </Grid>
         </GroupBox>
 

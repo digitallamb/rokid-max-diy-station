@@ -92,6 +92,22 @@ If the orientation drifts noticeably during a long session
 (magnetometer indoors is unreliable in some rooms), press
 **R** to restart calibration, then **Space** again to re-anchor.
 
+### Re-calibrating mid-session
+
+Bias is not a one-off: the glasses warm up, and MEMS zero-rate offset
+moves with temperature. `SpatialAnchor.BeginCalibration()` discards the
+current estimate and learns it again, which is what the app's
+**Calibrate the gyro** action calls (`Ctrl+Shift+Win+Alt+K`, the settings
+button, or the tray menu; ported from the macOS build, where one of
+these took measured drift from about 3.3 °/min to 0.14 °/min).
+
+The glasses have to be put down and left still: only samples the
+stationary detector accepts are folded into the estimate, so a worn head
+defers completion rather than producing a bad bias. Unlike `Reset()`,
+this keeps the world origin, the position and the pinned panel, so
+nothing jumps when it starts; when the estimate is trustworthy again
+the view is recentred.
+
 ## Hand-verified end-to-end
 
 ```

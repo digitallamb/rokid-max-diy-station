@@ -11,6 +11,7 @@ using System.IO;
 using System.Numerics;
 using RokidDiyStation.Core.Fusion;
 using RokidDiyStation.Core.HidCapture;
+using RokidDiyStation.Core.Input;
 using RokidDiyStation.Core.Output;
 using RokidDiyStation.Core.Protocol;
 
@@ -45,6 +46,31 @@ public sealed class TrackingService : IDisposable
     private readonly OrientationSmoother _smoother;
     private RokidDiyStation.Core.Fusion.SpatialAnchor? _anchor;
 
+    /// <summary>Watches the gyro stream for a double tap on the glasses.</summary>
+    /// <remarks>
+    /// It is fed from the same loop that reads the HID report, so a tap
+    /// and the pose it acts on always come from the same stream and the
+    /// same timestamps.  The detector keeps no clock of its own; see
+    /// <see cref="TapDetector"/>.
+    /// </remarks>
+    private readonly TapDetector _tapDetector = new();
+
+    /// <summary>
+    /// Whether a double tap recentres, mirroring the persisted setting.
+    /// </summary>
+    /// <remarks>
+    /// A field rather than a read of the settings record on every
+    /// sample: this is read at 437 Hz on the tracking thread, and the
+    /// record is replaced by the UI thread whenever the user saves.
+    /// </remarks>
+    private bool _doubleTapRecenter;
+
+    /// <summary>
+    /// True between a user-requested calibration and the moment the
+    /// bias estimate becomes trustworthy again.
+    /// </summary>
+    private bool _calibratingByUser;
+
     /// <summary>
     /// The spatial station, if one has been attached.
     /// </summary>
@@ -77,6 +103,7 @@ public sealed class TrackingService : IDisposable
         _settings = settings;
         _settingsService = settingsService;
         _smoother = new OrientationSmoother(settings.Smoothing);
+        _doubleTapRecenter = settings.DoubleTapRecenter;
         // The anchor is created up front, not when the device opens, so
         // that the renderer can share it from the first frame.  The
         // renderer and the tracker MUST use the same anchor: they are
@@ -96,6 +123,7 @@ public sealed class TrackingService : IDisposable
         // The smoother's alpha can be changed at runtime without
         // restarting the stream.
         _smoother.Reset();
+        _doubleTapRecenter = next.DoubleTapRecenter;
     }
 
     public void Start()
@@ -140,7 +168,7 @@ public sealed class TrackingService : IDisposable
         // The panel is owned by the spatial station; signal it through
         // a thread-safe request so the re-pin happens on the tracking
         // thread (which owns the anchor the panel is read from).
-        _pendingAnchorReset = AnchorRequest.Set;
+        _pendingAction = AnchorRequest.Set;
     }
 
     /// <summary>
@@ -155,7 +183,7 @@ public sealed class TrackingService : IDisposable
     /// </remarks>
     public void ResetAnchor()
     {
-        _pendingAnchorReset = AnchorRequest.Reset;
+        _pendingAction = AnchorRequest.Reset;
     }
 
     /// <summary>
@@ -181,18 +209,37 @@ public sealed class TrackingService : IDisposable
     /// </remarks>
     public void Recenter()
     {
-        _pendingAnchorReset = AnchorRequest.Recenter;
+        _pendingAction = AnchorRequest.Recenter;
     }
 
-    private enum AnchorRequest { None, Set, Reset, Recenter }
-    private AnchorRequest _pendingAnchorReset;
+    /// <summary>
+    /// Re-learn the gyroscope's bias from stillness.
+    /// </summary>
+    /// <remarks>
+    /// The glasses have to be put down and left alone: the estimator
+    /// only folds in samples the stationary detector accepts, and a
+    /// worn head never holds still long enough.  When the estimate is
+    /// trustworthy again the view is recentred, which is what the user
+    /// is asking for when they reach for this - the glasses have
+    /// drifted, so learn the bias and put the panel back in front.
+    ///
+    /// Unlike <see cref="ResetAnchor"/> this keeps the anchor frame, the
+    /// position and the pinned panel, so nothing jumps when it starts.
+    /// </remarks>
+    public void Calibrate()
+    {
+        _pendingAction = AnchorRequest.Calibrate;
+    }
+
+    private enum AnchorRequest { None, Set, Reset, Recenter, Calibrate }
+    private AnchorRequest _pendingAction;
     private readonly object _anchorReqLock = new();
     private AnchorRequest ConsumeAnchorRequest()
     {
         lock (_anchorReqLock)
         {
-            var r = _pendingAnchorReset;
-            _pendingAnchorReset = AnchorRequest.None;
+            var r = _pendingAction;
+            _pendingAction = AnchorRequest.None;
             return r;
         }
     }
@@ -280,6 +327,15 @@ public sealed class TrackingService : IDisposable
                     // stale — a visible lurch.
                     _station?.Recenter();
                 }
+                else if (req == AnchorRequest.Calibrate)
+                {
+                    // Throw away the bias estimate and let it re-learn.
+                    // The anchor frame, the pose and the panel are all
+                    // left alone, so the picture does not jump.
+                    anchor.BeginCalibration();
+                    _calibratingByUser = true;
+                    AppendLogSafe("Calibrating the gyroscope — put the glasses down and hold still…");
+                }
 
                 if (!device.TryRead(timeoutMs: 100, out var report)) continue;
                 var result = PacketParser.Parse(report);
@@ -298,6 +354,15 @@ public sealed class TrackingService : IDisposable
                 lastSampleForDebug = sample;
                 anchor.Update(sample);
                 _station?.FeedImu(sample);
+                // A double tap on the frame is the "put the screen back
+                // in front of me" gesture, and it is the only one that
+                // needs no hand on the keyboard.
+                if (_doubleTapRecenter
+                    && _tapDetector.Update(sample.Gyro, sample.Accel, sample.TimestampNs) == 2)
+                {
+                    AppendLogSafe("Double tap — recentring the view.");
+                    Recenter();
+                }
                 var (q, p) = _smoother.Update(anchor.HeadOrientation, anchor.HeadPosition);
                 emitter.Send(q, p);
                 samplesThisSecond++;
@@ -313,6 +378,20 @@ public sealed class TrackingService : IDisposable
                     autoAnchored = true;
                     anchor.SetAnchorHere();
                     AppendLogSafe("Calibration complete — auto-anchored at current pose. Use 'Set Anchor' to re-anchor.");
+                }
+
+                // A user-requested calibration ends the moment the bias
+                // is trustworthy again.  Because only stationary samples
+                // count, a worn head defers this indefinitely instead of
+                // producing a bad estimate - which is exactly why the
+                // user was asked to put the glasses down.
+                if (_calibratingByUser && anchor.IsGyroCalibrated)
+                {
+                    _calibratingByUser = false;
+                    var biasDeg = anchor.GyroBias * (180f / MathF.PI);
+                    AppendLogSafe(
+                        $"Calibrated — gyro bias {biasDeg.X:F3}, {biasDeg.Y:F3}, {biasDeg.Z:F3} °/s. Recentring.");
+                    Recenter();
                 }
 
                 var now = sw.Elapsed;

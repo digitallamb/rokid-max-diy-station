@@ -122,6 +122,7 @@ public partial class MainWindow : Window
         RawPosBox.IsChecked = true;
         AutostartBox.IsChecked = s.Autostart;
         StartMinBox.IsChecked  = s.StartMinimised;
+        DoubleTapBox.IsChecked = s.DoubleTapRecenter;
         PanelDistanceSlider.Value = s.PanelDistanceMetres;
         NeckScaleSlider.Value = s.NeckModelScale;
 
@@ -399,6 +400,26 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// Re-learn the gyroscope's bias, then recentre.
+    /// </summary>
+    /// <remarks>
+    /// The glasses have to be set down and left still: the estimator
+    /// only folds in stationary samples.  The log line says so, because
+    /// a calibration that never completes otherwise looks exactly like
+    /// a broken button.
+    /// </remarks>
+    public void Calibrate()
+    {
+        _tracking.Calibrate();
+        AppendLog("Calibrating — put the glasses down and hold still for a few seconds.");
+    }
+
+    private void OnCalibrateClick(object sender, RoutedEventArgs e)
+    {
+        Calibrate();
+    }
+
+    /// <summary>
     /// Pin the panel where the user is currently looking.
     /// </summary>
     /// <remarks>
@@ -481,6 +502,7 @@ public partial class MainWindow : Window
             FovDegrees = FovSlider.Value,
             Autostart = AutostartBox.IsChecked == true,
             StartMinimised = StartMinBox.IsChecked == true,
+            DoubleTapRecenter = DoubleTapBox.IsChecked == true,
             WorldLockMode = ComfortConeRadio.IsChecked == true ? "ComfortCone" : "Strict",
             ComfortConeDegrees = ComfortConeSlider.Value,
             PanelDistanceMetres = PanelDistanceSlider.Value,

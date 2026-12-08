@@ -133,6 +133,17 @@ public sealed record AppSettings
     /// <summary>Hotkey to recenter the view (send a single neutral orientation).</summary>
     public string RecenterHotkey { get; init; } = "Ctrl+Shift+Win+Alt+C";
 
+    /// <summary>
+    /// Whether two quick taps on the glasses recentre the view.
+    /// </summary>
+    /// <remarks>
+    /// The taps are read from the gyro stream, so this works without a
+    /// keyboard or the tray menu.  That is the whole point of it: the
+    /// usual reason to recentre is that the panel has drifted out of
+    /// view, and taking the glasses off to find a hotkey defeats it.
+    /// </remarks>
+    public bool DoubleTapRecenter { get; init; } = true;
+
     /// <summary>Axis remap: device X / Y / Z -> world X / Y / Z.  Each value is
     /// 0/1/2 selecting which device axis to use.  Default = identity.</summary>
     public AxisRemap AxisRemap { get; init; } = AxisRemap.Identity;

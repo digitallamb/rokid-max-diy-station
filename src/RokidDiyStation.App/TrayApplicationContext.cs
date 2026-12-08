@@ -26,6 +26,7 @@ public sealed class TrayApplicationContext
     private HotkeyBinding? _cHotkey;
     private HotkeyBinding? _showHotkey;
     private HotkeyBinding? _pinHotkey;
+    private HotkeyBinding? _calibrateHotkey;
     private bool _quitting;
 
     /// <summary>
@@ -156,6 +157,7 @@ public sealed class TrayApplicationContext
         menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Pin panel here (Ctrl+Space)", Command = new RelayCommand(_ => _tracking.SetAnchorHere()) });
         menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Forget the panel (Ctrl+R)",     Command = new RelayCommand(_ => _tracking.ResetAnchor()) });
         menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Recenter view (Ctrl+C)",        Command = new RelayCommand(_ => _mainWindow.Recenter()) });
+        menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Calibrate the gyro (Ctrl+K)", Command = new RelayCommand(_ => _mainWindow.Calibrate()) });
         menu.Items.Add(new System.Windows.Controls.Separator());
         menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Reload the app", Command = new RelayCommand(_ => Reload()) });
         menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Quit", Command = new RelayCommand(_ => Quit()) });
@@ -601,6 +603,19 @@ public sealed class TrayApplicationContext
         else
             _mainWindow.AppendLog("No free hotkey found for \"recenter\" — use the tray menu.");
 
+        // Re-learning the gyro bias is the action a user reaches for
+        // when the panel has begun to slide away, so it gets its own
+        // key rather than living only in the tray menu.
+        _calibrateHotkey = TryHotkeyWithFallback(6, "calibrate the gyro", new[]
+        {
+            (all, 0x4Bu, "Ctrl+Shift+Win+Alt+K"),
+            (all, 0x76u, "Ctrl+Shift+Win+Alt+F7"),
+        });
+        if (_calibrateHotkey is not null)
+            _calibrateHotkey.Pressed += () => _mainWindow.Calibrate();
+        else
+            _mainWindow.AppendLog("No free hotkey found for \"calibrate the gyro\" — use the tray menu.");
+
         // Show/hide window hotkey.  The four-modifier combination is
         // the intended combo, but other apps can own it on some
         // machines, so fall back to a list of alternates rather than
@@ -741,6 +756,7 @@ public sealed class TrayApplicationContext
         try { _cHotkey?.Dispose(); } catch { }
         try { _showHotkey?.Dispose(); } catch { }
         try { _pinHotkey?.Dispose(); } catch { }
+        try { _calibrateHotkey?.Dispose(); } catch { }
         try { _settingsService.Save(); } catch { }
         _tray.Visibility = Visibility.Collapsed;
         // Mark the window so its OnClosing handler won't intercept.

@@ -172,6 +172,7 @@ owned by other applications and fail silently when they are:
 | Set anchor here | `Ctrl+Shift+Win+Alt+Space` |
 | Forget the panel | `Ctrl+Shift+Win+Alt+R` |
 | Recenter view | `Ctrl+Shift+Win+Alt+C` |
+| Calibrate the gyro | `Ctrl+Shift+Win+Alt+K` |
 | Show/hide settings window | `Ctrl+Shift+Win+Alt+H` |
 | **Bring the mouse back** | `Ctrl+Shift+Win+Alt+G` |
 
@@ -187,6 +188,19 @@ physical screen and the mouse feels lost. This one key brings it home.
 It uses `MOD_NOREPEAT`, so holding it down does not yank the cursor back
 repeatedly.
 
+### Double-tap to recenter
+
+Two quick taps on the glasses put the panel back in front of you. This
+is a gesture, not a hotkey: it is read from the gyro stream, so it works
+with your hands full and the keyboard out of reach.
+
+The detector is ported from the macOS build, together with the
+thresholds measured on this hardware: a tap has to be both a sharp spike
+in the gyro's *derivative* and a linear shock of at least 8 m/s², so a
+fast head turn cannot trigger it. A tap sequence is reported when it
+ends, so a double tap lands about three quarters of a second after the
+first tap. Settings → Tracking turns it off.
+
 ---
 
 ## 🎛️ The tray menu
@@ -200,6 +214,7 @@ Right-click the cyan "R" in the system tray:
 | Bring the mouse back | Returns the cursor to your physical screen |
 | Pin panel here / Forget the panel | The anchoring actions, as hotkeys |
 | Recenter view | Rebases the world origin |
+| Calibrate the gyro | Re-learns the gyro bias from stillness |
 | **Reload the app** | Restarts the app in place |
 | Quit | Exits |
 

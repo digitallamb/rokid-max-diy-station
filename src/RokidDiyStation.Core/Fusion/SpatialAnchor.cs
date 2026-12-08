@@ -74,6 +74,12 @@ public sealed class SpatialAnchor
     public Vector3 GyroBias => _bias.Bias;
     public bool IsStationary => _stationary.State == StationaryState.Stationary;
 
+    /// <summary>
+    /// True while the gyro bias estimate is not yet trustworthy - which
+    /// covers both the startup calibration and any the user starts.
+    /// </summary>
+    public bool IsCalibrating => !_bias.IsCalibrated;
+
     /// <summary>Head orientation in the *anchor* (world) frame.</summary>
     public Quaternion HeadOrientation { get; private set; } = Quaternion.Identity;
 
@@ -96,6 +102,34 @@ public sealed class SpatialAnchor
         _anchorInv = (Quaternion.Identity, Vector3.Zero);
         HeadOrientation = Quaternion.Identity;
         HeadPosition = Vector3.Zero;
+    }
+
+    /// <summary>
+    /// Throw away the gyro bias estimate and learn it again from
+    /// stillness, leaving the world origin and the head pose untouched.
+    /// </summary>
+    /// <remarks>
+    /// Ported from the macOS build (rokid-spatial), which measured the
+    /// drift falling from about 3.3 deg/min to 0.14 deg/min after one of
+    /// these - the difference between a panel that stays where it was
+    /// put and one that slides away during a session.
+    ///
+    /// This is deliberately NOT <see cref="Reset"/>.  A reset also
+    /// clears the position, the velocity, the fusion and the world
+    /// origin, so the panel loses its place in the room and the filter
+    /// has to settle again.  Re-calibrating throws away only the
+    /// estimate that is suspected of being wrong, so the picture does
+    /// not jump.
+    ///
+    /// The estimator folds in only the samples the stationary detector
+    /// accepts, so this finishes quickly when the glasses are set down
+    /// and not at all while they are worn and moving.  That is the
+    /// intended contract - the caller asks the user to put the glasses
+    /// down rather than pretending a worn head can be calibrated.
+    /// </remarks>
+    public void BeginCalibration()
+    {
+        _bias.Reset();
     }
 
     /// <summary>
