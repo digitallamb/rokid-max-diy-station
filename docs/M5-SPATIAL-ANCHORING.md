@@ -125,8 +125,10 @@ previous report, against both gates, plus how far the state machine
 got.  That is how a gesture that does NOT register is told apart from
 one that never happened — a tap should push `gyroDeriv` past 2500 with
 `accelJump` above 3, and a missed tap shows the peak it actually
-reached instead of silence.  `taps 1` after a double tap means the
-second tap was swallowed, so the panel correctly did not move.
+reached instead of silence.  For scale: glasses resting on a desk
+measured 60-80 °/s² in one session, so a real tap has to be roughly
+thirty times the room's own noise.  `taps 1` after a double tap means
+the second tap was swallowed, so the panel correctly did not move.
 
 `CAL 1s` appears only while a user-requested calibration is running.
 Only stationary samples are folded into the bias, so a count that stops
