@@ -332,7 +332,37 @@ public sealed class TrackingService : IDisposable
                     // before the panel is pinned into it.  Doing it in
                     // the other order would leave the panel one frame
                     // stale — a visible lurch.
-                    _station?.Recenter();
+                    //
+                    // Both halves are logged together, because they are
+                    // one gesture's result and the panel's new pose is
+                    // meaningless without the frame it was pinned into.
+                    // The before values are in the OLD anchor frame and
+                    // the after values in the NEW one, so the direction
+                    // vectors alone are not comparable: the panel-to-gaze
+                    // angle is.  It is nonzero before the tap when the
+                    // user has looked away from the panel, and 0 after,
+                    // which is precisely the re-pin.  Without this line
+                    // the re-anchor half was observable only in a test.
+                    if (_station is { } station)
+                    {
+                        var eulerBefore = SyntheticImuSource.ToEulerZYX(anchor.HeadOrientation);
+                        var gazeBefore = Core.Spatial.NeckModelCamera.Forward(anchor.HeadOrientation);
+                        var panelBefore = station.Anchor.Panel?.WorldDirection;
+
+                        station.Recenter();
+
+                        var eulerAfter = SyntheticImuSource.ToEulerZYX(anchor.HeadOrientation);
+                        var gazeAfter = Core.Spatial.NeckModelCamera.Forward(anchor.HeadOrientation);
+                        var panelAfter = station.Anchor.Panel?.WorldDirection;
+
+                        AppendLogSafe(
+                            $"Re-anchor: origin euler " +
+                            $"({eulerBefore.Roll:F1},{eulerBefore.Pitch:F1},{eulerBefore.Yaw:F1})° -> " +
+                            $"({eulerAfter.Roll:F1},{eulerAfter.Pitch:F1},{eulerAfter.Yaw:F1})°; " +
+                            $"panel dir {DirectionText(panelBefore)} -> {DirectionText(panelAfter)}; " +
+                            $"off-gaze {OffGazeText(panelBefore, gazeBefore)} -> " +
+                            $"{OffGazeText(panelAfter, gazeAfter)}");
+                    }
                 }
                 else if (req == AnchorRequest.Calibrate)
                 {
@@ -498,6 +528,26 @@ public sealed class TrackingService : IDisposable
     {
         _last = s;
         try { StatusChanged?.Invoke(s); } catch { /* UI may be gone */ }
+    }
+
+    /// <summary>Format a panel direction for the re-anchor diagnostic.</summary>
+    private static string DirectionText(Vector3? direction) =>
+        direction is { } d ? $"({d.X:F2},{d.Y:F2},{d.Z:F2})" : "(none)";
+
+    /// <summary>
+    /// Angle in degrees between the panel's direction and the gaze.
+    /// </summary>
+    /// <remarks>
+    /// This is the frame-invariant measure of "is the panel in front of
+    /// me": a common rotation of both vectors leaves it unchanged, so it
+    /// can be compared across a world-origin rebase, which the raw
+    /// direction vectors cannot.
+    /// </remarks>
+    private static string OffGazeText(Vector3? panelDirection, Vector3 gaze)
+    {
+        if (panelDirection is not { } panel) return "n/a";
+        var dot = Vector3.Dot(Vector3.Normalize(panel), Vector3.Normalize(gaze));
+        return $"{MathF.Acos(Math.Clamp(dot, -1f, 1f)) * 180f / MathF.PI:F1}°";
     }
 
     private void AppendLogSafe(string line)
