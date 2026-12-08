@@ -16,7 +16,6 @@
 // These tests exist so that a future change cannot quietly bring
 // either defect back.
 
-using System.Diagnostics;
 using System.Numerics;
 using RokidDiyStation.Core.Fusion;
 using RokidDiyStation.Core.Protocol;
@@ -174,7 +173,8 @@ public class YawStutterRegressionTests
     [Fact]
     public void The_Panel_Never_Teleports_When_The_Gaze_Returns()
     {
-        var service = MakeService(deadzoneDegrees: 15f, ratePerSecond: 3f);
+        var clock = new ManualClock();
+        var service = MakeService(deadzoneDegrees: 15f, ratePerSecond: 3f, clock: () => clock.Now);
         var panel = service.Panel!;
 
         // Turn out well past the cone, then back through it.
@@ -182,7 +182,7 @@ public class YawStutterRegressionTests
         for (var frame = 0; frame < 360; frame++)
         {
             var yawRate = frame < 180 ? -30f : 30f;
-            DriveFrame(service, yawRate);
+            DriveFrame(service, clock, yawRate);
             angles.Add(PanelAngle(service, panel));
         }
 
@@ -214,11 +214,15 @@ public class YawStutterRegressionTests
     /// The test measures the panel's projected NDC x coordinate, because
     /// that is what the user actually sees: a world-locked panel still
     /// slides across the screen as the head turns.
+    ///
+    /// The clock is injected and stepped a fixed 16 ms per frame, so what
+    /// is measured is the follow's steps and not the machine's jitter.
     /// </remarks>
     [Fact]
     public void The_Panel_Does_Not_Alternate_Between_Frozen_And_Leaping()
     {
-        var service = MakeService(deadzoneDegrees: 15f, ratePerSecond: 3f);
+        var clock = new ManualClock();
+        var service = MakeService(deadzoneDegrees: 15f, ratePerSecond: 3f, clock: () => clock.Now);
 
         // Warm the follow's clock so the first frame is not the
         // fallback timestep.
@@ -227,7 +231,7 @@ public class YawStutterRegressionTests
         var ndc = new List<float>();
         for (var frame = 0; frame < 120; frame++)
         {
-            DriveFrame(service, -30f);
+            DriveFrame(service, clock, -30f);
             var view = service.GetView();
             var mvp = view.View * service.GetProjection();
             var centre = (view.PanelCorners[0] + view.PanelCorners[2]) * 0.5f;
@@ -283,7 +287,7 @@ public class YawStutterRegressionTests
     // -----------------------------------------------------------------
 
     private static SpatialAnchorService MakeService(
-        float deadzoneDegrees, float ratePerSecond)
+        float deadzoneDegrees, float ratePerSecond, Func<double> clock)
     {
         var service = new SpatialAnchorService(new SpatialAnchorOptions
         {
@@ -293,7 +297,7 @@ public class YawStutterRegressionTests
             PanelDistance = 1.5f,
             PanelFovFraction = 0.5f,
             NeckModelScale = 0f,
-        });
+        }, existingAnchor: null, clock: clock);
 
         // Settle at rest, looking 25 degrees to the left.
         var q0 = SyntheticImuSource.FromEulerZYX(0f, (float)(-25.0 * Deg2Rad), 0f);
@@ -313,7 +317,8 @@ public class YawStutterRegressionTests
     private static ulong _ts = 1_000_000_000UL;
     private static readonly ulong TsStep = (ulong)(1e9 / SampleHz);
 
-    private static void DriveFrame(SpatialAnchorService service, float yawRateDeg)
+    private static void DriveFrame(
+        SpatialAnchorService service, ManualClock clock, float yawRateDeg)
     {
         var q0 = SyntheticImuSource.FromEulerZYX(0f, (float)(-25.0 * Deg2Rad), 0f);
         var accel = Vector3.Transform(new Vector3(0f, Gravity, 0f), Quaternion.Inverse(q0));
@@ -327,7 +332,28 @@ public class YawStutterRegressionTests
             service.Update(new ImuSample(_ts, accel, gyro, Vector3.Zero, true, _ts));
             _ts += TsStep;
         }
-        Thread.Sleep(FrameMs);
+        // A simulated frame, not a slept one.  Thread.Sleep(FrameMs) was
+        // whatever Windows delivered - 15.6 to 25 ms - which changed the
+        // shape of the steps these tests measure.
+        clock.Advance(FrameMs / 1000.0);
+    }
+
+    /// <summary>
+    /// A hand-cranked clock, in seconds.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="Advance"/> is called once per simulated frame, so the
+    /// follow's timestep is identical on every run.  It starts at 1 s,
+    /// not 0, because the service reads a timestamp of 0 as "no previous
+    /// frame" and would spend the first frame on its fallback timestep.
+    /// </remarks>
+    private sealed class ManualClock
+    {
+        private double _seconds = 1.0;
+
+        public double Now => _seconds;
+
+        public void Advance(double seconds) => _seconds += seconds;
     }
 
     private static float PanelAngle(SpatialAnchorService service, PinnedPanel panel)

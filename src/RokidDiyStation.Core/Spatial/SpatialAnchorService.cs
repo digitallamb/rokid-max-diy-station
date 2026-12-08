@@ -315,10 +315,44 @@ public sealed class SpatialAnchorService
     private static readonly double TimestampFrequency = Stopwatch.Frequency;
 
     /// <summary>
-    /// The high-resolution timestamp of the last <see cref="GetView"/>
-    /// call, in <see cref="TimestampFrequency"/> ticks.
+    /// The time of the last <see cref="GetView"/> call, in SECONDS as
+    /// reported by <see cref="_clock"/>.
     /// </summary>
-    private long _lastViewTimestamp;
+    private double _lastViewTimestamp;
+
+    /// <summary>
+    /// The clock the comfort cone's timestep is measured with, in
+    /// seconds.
+    /// </summary>
+    /// <remarks>
+    /// The production value is <see cref="DefaultClock"/>, the same
+    /// high-resolution Stopwatch the timestep has always come from.
+    /// It is injectable because the timestep is a REAL-TIME quantity,
+    /// and a test that paces itself with <see cref="Thread.Sleep"/>
+    /// cannot measure it the same way twice: Windows' timer granularity
+    /// and whatever else the machine is doing make each frame's dt a
+    /// different length, which changes the shape of the follow's step
+    /// sequence from run to run.
+    ///
+    /// That mattered because the stutter regression test does not assert
+    /// on a single number — it asserts on the SHAPE of the step sequence
+    /// (their lag-1 autocorrelation).  Measuring a real-time shape made
+    /// the test depend on how busy the machine was: it failed 4 runs out
+    /// of 5 on the development machine while the panel code was
+    /// behaving exactly as intended.
+    ///
+    /// A test now supplies a hand-cranked clock and steps it a fixed 60
+    /// Hz frame at a time, so the same code produces the same steps on
+    /// every run, however loaded the machine is.
+    /// </remarks>
+    private readonly Func<double> _clock;
+
+    /// <summary>
+    /// The production clock: <see cref="Stopwatch"/>'s high-resolution
+    /// counter, converted to seconds.
+    /// </summary>
+    private static double DefaultClock()
+        => Stopwatch.GetTimestamp() / TimestampFrequency;
 
     public SpatialAnchorService(SpatialAnchorOptions? options = null)
         : this(options, null) { }
@@ -336,11 +370,20 @@ public sealed class SpatialAnchorService
     /// pressed the hotkey.  So the renderer and the tracker must share
     /// one anchor.
     /// </remarks>
-    public SpatialAnchorService(SpatialAnchorOptions? options, SpatialAnchor? existingAnchor)
+    /// <param name="clock">
+    /// Optional clock, returning seconds, used to time the comfort
+    /// cone.  Null means <see cref="DefaultClock"/>.  It exists for the
+    /// tests; the app always takes the default.
+    /// </param>
+    public SpatialAnchorService(
+        SpatialAnchorOptions? options,
+        SpatialAnchor? existingAnchor,
+        Func<double>? clock = null)
     {
         _options = options ?? SpatialAnchorOptions.Default;
         _anchor = existingAnchor ?? new SpatialAnchor();
         _camera = new NeckModelCamera(scale: _options.NeckModelScale);
+        _clock = clock ?? DefaultClock;
     }
 
     /// <summary>The underlying anchor, for status readouts and calibration.</summary>
@@ -983,9 +1026,9 @@ public sealed class SpatialAnchorService
                 // panel took no step at all on some frames and a double
                 // step on others.  Measured: 20 % of frames had zero
                 // panel motion.  That alternation was the stutter.
-                var now = Stopwatch.GetTimestamp();
+                var now = _clock();
                 var dt = _lastViewTimestamp > 0
-                    ? (float)((now - _lastViewTimestamp) / TimestampFrequency)
+                    ? (float)(now - _lastViewTimestamp)
                     : 1f / 60f;
                 _lastViewTimestamp = now;
 
