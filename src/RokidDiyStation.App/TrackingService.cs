@@ -301,7 +301,6 @@ public sealed class TrackingService : IDisposable
         Vector3 accGyroSum = Vector3.Zero, accAccelSum = Vector3.Zero, accMagSum = Vector3.Zero;
         int accCount = 0;
         var lastSampleForDebug = new ImuSample(0, Vector3.Zero, Vector3.Zero, Vector3.Zero, false, 0);
-        var wasCalibrated = false;
         var autoAnchored = false;
 
         try
