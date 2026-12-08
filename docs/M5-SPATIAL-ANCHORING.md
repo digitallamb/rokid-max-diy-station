@@ -108,6 +108,32 @@ this keeps the world origin, the position and the pinned panel, so
 nothing jumps when it starts; when the estimate is trustworthy again
 the view is recentred.
 
+### Reading the diagnostic log
+
+Both features report themselves in
+`%LOCALAPPDATA%\RokidDiyStation\diag.log`, so a gesture or a
+calibration can be judged without a debugger:
+
+```
+[tap] gyroDeriv 62 (threshold 2500) accelJump 0.0 (gate 3.0) state Idle taps 0
+CAL 1s: samples=93/200 stationary=True bias=(0.001,0.005,-0.001) °/s
+```
+
+The `[tap]` line is printed once a second by the detector itself: the
+peak gyro derivative and the largest change in acceleration since the
+previous report, against both gates, plus how far the state machine
+got.  That is how a gesture that does NOT register is told apart from
+one that never happened — a tap should push `gyroDeriv` past 2500 with
+`accelJump` above 3, and a missed tap shows the peak it actually
+reached instead of silence.  `taps 1` after a double tap means the
+second tap was swallowed, so the panel correctly did not move.
+
+`CAL 1s` appears only while a user-requested calibration is running.
+Only stationary samples are folded into the bias, so a count that stops
+moving means the glasses are still being handled; when the estimate is
+trustworthy the log switches to `Calibrated — gyro bias x, y, z °/s`
+and the view is recentred.
+
 ## Hand-verified end-to-end
 
 ```
