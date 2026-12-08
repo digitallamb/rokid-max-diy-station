@@ -16,6 +16,7 @@
 // against their NEIGHBOUR - see
 // A_Spike_Without_A_Rebound_Does_Not_Count_As_A_Tap.
 
+using System.Globalization;
 using System.Numerics;
 using RokidDiyStation.Core.Input;
 using Xunit;
@@ -44,6 +45,22 @@ public class TapDetectorTests
         }
         return results;
     }
+
+    /// <summary>Feed a whole stream into one detector, stamping it at 437 Hz.</summary>
+    private static void Feed(TapDetector detector, IEnumerable<(float GyroDeg, float Accel)> stream)
+    {
+        var ts = 1_000_000_000UL;
+        foreach (var (gyroDeg, accel) in stream)
+        {
+            var gyro = new Vector3(gyroDeg * (MathF.PI / 180f), 0f, 0f);
+            detector.Update(gyro, new Vector3(0f, accel, 0f), ts);
+            ts += FrameNs;
+        }
+    }
+
+    /// <summary>The peak derivative in one telemetry line.</summary>
+    private static float Peak(string line) =>
+        float.Parse(line.Split(' ')[1], CultureInfo.InvariantCulture);
 
     private static void AddQuiet(List<(float, float)> stream, int frames, float gyroDeg = 0f)
     {
@@ -129,6 +146,54 @@ public class TapDetectorTests
         AddQuiet(stream, 400);
 
         Assert.Empty(Run(stream));
+    }
+
+    [Fact]
+    public void Telemetry_Shows_A_Missed_Tap_As_A_Peak_Under_The_Threshold()
+    {
+        // The whole point of the telemetry: a tap-shaped gesture whose
+        // rotation spike is too soft still leaves a record.  The linear
+        // shock gate is satisfied, so the peak naming a value below the
+        // 2500 threshold says the gyro gate - not the accel gate - is
+        // what rejected it.
+        var detector = new TapDetector();
+        var lines = new List<string>();
+        detector.DebugLog = lines.Add;
+
+        var stream = new List<(float, float)>();
+        AddQuiet(stream, 10);
+        for (var i = 0; i < 6; i++) stream.Add((8f, 18f));   // soft spike, real shock
+        AddQuiet(stream, 450);
+
+        Feed(detector, stream);
+
+        Assert.Single(lines);
+        Assert.Contains("threshold 2500", lines[0]);
+        Assert.Contains("gate 3", lines[0]);
+        Assert.InRange(Peak(lines[0]), 1f, 2499f);
+    }
+
+    [Fact]
+    public void Telemetry_Reports_Once_A_Second_And_Resets_The_Peak()
+    {
+        // A real tap clears the threshold in the first second; the second
+        // second is still, so its peak is zero.  That is what makes the
+        // line a per-second measurement rather than a running maximum.
+        var detector = new TapDetector();
+        var lines = new List<string>();
+        detector.DebugLog = lines.Add;
+
+        var stream = new List<(float, float)>();
+        AddQuiet(stream, 10);
+        AddTap(stream);
+        AddQuiet(stream, 900);
+
+        Feed(detector, stream);
+
+        Assert.True(lines.Count >= 2, string.Join(" | ", lines));
+        Assert.True(Peak(lines[0]) >= 2500f, lines[0]);
+        Assert.Equal(0f, Peak(lines[1]));
+        Assert.Contains("taps 0", lines[1]);
     }
 
     [Fact]

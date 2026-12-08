@@ -109,6 +109,13 @@ public sealed class TrackingService : IDisposable
         // renderer and the tracker MUST use the same anchor: they are
         // two views of one world frame.
         _anchor = new SpatialAnchor();
+
+        // Mirror the detector's diagnostic telemetry into diag.log.  It is
+        // the only way to tell a tap the detector missed from a tap that
+        // never happened: once a second it prints the peak derivative and
+        // linear shock against their thresholds, so a gesture that lands
+        // under either gate is visible instead of silent.
+        _tapDetector.DebugLog = line => AppendLogSafe($"[tap] {line}");
     }
 
     /// <summary>Where diagnostic lines are mirrored to disk so the user
@@ -356,9 +363,11 @@ public sealed class TrackingService : IDisposable
                 _station?.FeedImu(sample);
                 // A double tap on the frame is the "put the screen back
                 // in front of me" gesture, and it is the only one that
-                // needs no hand on the keyboard.
-                if (_doubleTapRecenter
-                    && _tapDetector.Update(sample.Gyro, sample.Accel, sample.TimestampNs) == 2)
+                // needs no hand on the keyboard.  The detector is fed even
+                // when the gesture is switched off, so its telemetry still
+                // reports what the IMU saw while the thresholds are tuned.
+                var taps = _tapDetector.Update(sample.Gyro, sample.Accel, sample.TimestampNs);
+                if (_doubleTapRecenter && taps == 2)
                 {
                     AppendLogSafe("Double tap — recentring the view.");
                     Recenter();
@@ -424,6 +433,22 @@ public sealed class TrackingService : IDisposable
                     if (MathF.Abs(dp) > 80f)
                     {
                         AppendLogSafe($"WARN: pitch={dp:F1}° near gimbal lock — set anchor or use quaternion output.");
+                    }
+                    // While the user has asked for a calibration, show
+                    // the estimate being learned.  A bias is only folded
+                    // in from samples the stationary detector accepts, so
+                    // if this count does not move the glasses are still
+                    // being moved (or the detector is rejecting them) -
+                    // and "Calibrating..." followed by nothing would look
+                    // identical to a hung estimator.
+                    if (_calibratingByUser)
+                    {
+                        var biasDeg = anchor.GyroBias * (180f / MathF.PI);
+                        AppendLogSafe(
+                            $"CAL 1s: samples={anchor.CalibrationProgress}" +
+                            $"/{GyroBiasEstimator.MinSamplesForCalibration} " +
+                            $"stationary={anchor.IsStationary} " +
+                            $"bias=({biasDeg.X:F3},{biasDeg.Y:F3},{biasDeg.Z:F3}) °/s");
                     }
                     accGyroMag = accAccelMag = accMagMag = 0;
                     accGyroSum = accAccelSum = accMagSum = Vector3.Zero;

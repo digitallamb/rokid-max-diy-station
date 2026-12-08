@@ -115,6 +115,27 @@ public sealed class TapDetector
     private int _tapCount;
     private float? _previousAccelMagnitude;
 
+    private float _telemetryPeak;
+    private float _telemetryAccelPeak;
+    private ulong? _telemetryLastLogMs;
+
+    /// <summary>
+    /// Diagnostic tap telemetry, called at most once a second: the peak
+    /// gyro derivative and accel jump seen since the last call, against
+    /// the thresholds, plus the current state and tap count.
+    /// </summary>
+    /// <remarks>
+    /// Ported from the macOS build, where this is how the thresholds
+    /// were measured.  It exists because a tap that does NOT register
+    /// is otherwise indistinguishable from a tap that never happened:
+    /// without the peak there is nothing in the log but silence.  A
+    /// gesture the detector misses shows up here as a peak under
+    /// <see cref="TapDetectorOptions.GyroDerivativeThreshold"/> (or an
+    /// accel jump under <see cref="TapDetectorOptions.AccelDeltaGate"/>),
+    /// which says which of the two gates rejected it.
+    /// </remarks>
+    public Action<string>? DebugLog { get; set; }
+
     public TapDetector(TapDetectorOptions? options = null)
     {
         _options = options ?? new TapDetectorOptions();
@@ -145,6 +166,7 @@ public sealed class TapDetector
             ? MathF.Abs(accelMagnitude - previous)
             : 0f;
         _previousAccelMagnitude = accelMagnitude;
+        if (DebugLog is not null) _telemetryAccelPeak = MathF.Max(_telemetryAccelPeak, accelDelta);
 
         var oldest = _window[_writeIndex];
         _window[_writeIndex] = magnitude;
@@ -155,6 +177,29 @@ public sealed class TapDetector
         // Rate of change across the window, extrapolated to per-second
         // so the thresholds do not depend on the window's length.
         var acceleration = (magnitude - oldest) * _options.SampleRate / _windowSize;
+
+        if (DebugLog is { } log)
+        {
+            _telemetryPeak = MathF.Max(_telemetryPeak, acceleration);
+            if (_telemetryLastLogMs is not { } last)
+            {
+                // Start the one-second window at the first real sample,
+                // so the first report covers a full second rather than
+                // whatever fraction is left of the clock's first tick.
+                _telemetryLastLogMs = timestampMs;
+            }
+            else if (unchecked(timestampMs - last) > 1000)
+            {
+                log($"gyroDeriv {_telemetryPeak:F0} " +
+                    $"(threshold {_options.GyroDerivativeThreshold:F0}) " +
+                    $"accelJump {_telemetryAccelPeak:F1} " +
+                    $"(gate {_options.AccelDeltaGate:F1}) " +
+                    $"state {_state} taps {_tapCount}");
+                _telemetryPeak = 0;
+                _telemetryAccelPeak = 0;
+                _telemetryLastLogMs = timestampMs;
+            }
+        }
 
         // A sequence ends when no new tap has started within the
         // period.  This is the ONLY place a count is reported, which is
