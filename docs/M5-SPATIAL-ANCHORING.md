@@ -80,9 +80,15 @@ dotnet run --project src/RokidDiyStation.Cli -c Release -- fusion-emit `
 
 On first start the filter is in state `Calibrating`:
 
-1. Hold the glasses still for ~3 seconds.  The `StationaryDetector`
-   fires, the `GyroBiasEstimator` fills its 1024-sample window with
-   the running gyro average, and the bias is frozen.
+1. Hold the glasses still for about half a second.  The
+   `StationaryDetector` has to accept the samples first - 150 ms of
+   quiet - and then the `GyroBiasEstimator` folds every stationary
+   sample in.  The first 200 stationary samples are a straight
+   average, so one noisy reading cannot define the estimate; once
+   that is reached the estimate becomes a 2 s exponential moving
+   average and keeps following the gyro's thermal drift for the rest
+   of the session.  It is deliberately not frozen: the bias moves as
+   the frame warms up.
 2. Press **Space** while looking at the spot where you want the
    virtual screen to be.  This rebases the world origin to your
    current pose, so `(pos = 0, 0, 0, q = identity)`.
