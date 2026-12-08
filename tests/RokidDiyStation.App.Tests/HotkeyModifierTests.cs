@@ -35,8 +35,6 @@
 // ERROR_HOTKEY_ALREADY_REGISTERED, and a combination nobody else uses
 // is the whole point of adding three more modifiers.
 
-using System.Reflection;
-using System.Reflection.Emit;
 using Xunit;
 using NativeMethods = RokidDiyStation.App.HotkeyNativeMethods;
 
@@ -84,135 +82,33 @@ public class HotkeyModifierTests
     }
 
     /// <summary>
-    /// The string literals a method body contains.
-    /// </summary>
-    /// <remarks>
-    /// The hotkey combinations are named in the log messages, so a
-    /// leftover "Ctrl+C" literal means a leftover Ctrl+C shortcut.
-    /// </remarks>
-    private static IReadOnlyList<string> StringLiteralsIn(MethodInfo method)
-    {
-        var body = method.GetMethodBody();
-        Assert.NotNull(body);
-
-        var il = body!.GetILAsByteArray();
-        Assert.NotNull(il);
-
-        var module = method.Module;
-        var found = new List<string>();
-
-        var oneByte = new OpCode[0x100];
-        var twoByte = new OpCode[0x100];
-        foreach (var field in typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static))
-        {
-            if (field.GetValue(null) is not OpCode op) continue;
-            var value = (ushort)op.Value;
-            if (value < 0x100) oneByte[value] = op;
-            else if ((value & 0xFF00) == 0xFE00) twoByte[value & 0xFF] = op;
-        }
-
-        var index = 0;
-        while (index < il.Length)
-        {
-            OpCode op;
-            var first = il[index];
-            if (first == 0xFE)
-            {
-                op = twoByte[il[index + 1]];
-                index += 2;
-            }
-            else
-            {
-                op = oneByte[first];
-                index += 1;
-            }
-
-            switch (op.OperandType)
-            {
-                case OperandType.InlineString:
-                {
-                    var token = BitConverter.ToInt32(il, index);
-                    index += 4;
-                    try { found.Add(module.ResolveString(token)); }
-                    catch (ArgumentException) { }
-                    break;
-                }
-
-                case OperandType.InlineMethod:
-                case OperandType.InlineField:
-                case OperandType.InlineTok:
-                case OperandType.InlineType:
-                case OperandType.InlineSig:
-                    index += 4;
-                    break;
-
-                case OperandType.InlineI:
-                case OperandType.ShortInlineR:
-                    index += 4;
-                    break;
-
-                case OperandType.ShortInlineI:
-                    index += 1;
-                    break;
-
-                case OperandType.InlineI8:
-                case OperandType.InlineR:
-                    index += 8;
-                    break;
-
-                case OperandType.InlineSwitch:
-                {
-                    var count = BitConverter.ToInt32(il, index);
-                    index += 4 + (4 * count);
-                    break;
-                }
-
-                case OperandType.ShortInlineBrTarget:
-                    index += 1;
-                    break;
-
-                case OperandType.InlineBrTarget:
-                    index += 4;
-                    break;
-
-                case OperandType.InlineVar:
-                    index += 2;
-                    break;
-
-                case OperandType.ShortInlineVar:
-                    index += 1;
-                    break;
-
-                default:
-                    break;
-            }
-        }
-
-        return found;
-    }
-
-    /// <summary>
     /// The tray context must register the four-modifier combination.
     /// </summary>
+    /// <remarks>
+    /// This used to read the combinations out of the log-message
+    /// literals in <c>RegisterHotkeys</c>.  The combinations are no
+    /// longer literals - the label text is now built from the key code
+    /// that was registered - so the candidate table itself is checked,
+    /// which is what registration is driven from.
+    /// </remarks>
     [Fact]
     public void The_Tray_Registers_The_Four_Modifier_Combination()
     {
-        var tray = typeof(RokidDiyStation.App.TrayApplicationContext);
-        var register = tray.GetMethod(
-            "RegisterHotkeys",
-            BindingFlags.NonPublic | BindingFlags.Instance);
+        foreach (var (action, candidates) in HotkeyCandidates.Actions)
+        {
+            Assert.True(candidates.Length > 0, $"{action} has no candidate");
+            Assert.All(candidates, candidate =>
+                Assert.Equal(AllModifiers, candidate.Modifiers & AllModifiers));
+        }
 
-        Assert.NotNull(register);
-
-        // The log messages name the combination, so the literals in the
-        // method tell us which combinations it actually binds.
-        var literals = StringLiteralsIn(register!);
-
-        Assert.Contains(literals, l => l.Contains("Ctrl+Shift+Win+Alt+Space"));
-        Assert.Contains(literals, l => l.Contains("Ctrl+Shift+Win+Alt+C"));
-        Assert.Contains(literals, l => l.Contains("Ctrl+Shift+Win+Alt+R"));
-        Assert.Contains(literals, l => l.Contains("Ctrl+Shift+Win+Alt+H"));
-        Assert.Contains(literals, l => l.Contains("Ctrl+Shift+Win+Alt+G"));
+        // The first candidate of each action is the combination the
+        // user was told to press.
+        Assert.Equal(0x20u, HotkeyCandidates.PinPanel[0].Key);        // Space
+        Assert.Equal(0x52u, HotkeyCandidates.ForgetPanel[0].Key);     // R
+        Assert.Equal(0x43u, HotkeyCandidates.Recenter[0].Key);        // C
+        Assert.Equal(0x4Bu, HotkeyCandidates.CalibrateGyro[0].Key);   // K
+        Assert.Equal(0x48u, HotkeyCandidates.ShowHide[0].Key);        // H
+        Assert.Equal(0x50u, HotkeyCandidates.BringMouseBack[0].Key);  // P
     }
 
     /// <summary>
@@ -225,24 +121,19 @@ public class HotkeyModifierTests
     /// silently fail to register it on a busy machine.
     /// </remarks>
     [Theory]
-    [InlineData("Ctrl+Space")]
-    [InlineData("Ctrl+R")]
-    [InlineData("Ctrl+C")]
-    [InlineData("Ctrl+Alt+R")]
-    public void The_Old_Combinations_Are_Not_Used_Anymore(string label)
+    [InlineData(0x20u)]   // Ctrl+Space
+    [InlineData(0x52u)]   // Ctrl+R
+    [InlineData(0x43u)]   // Ctrl+C
+    public void The_Old_Combinations_Are_Not_Used_Anymore(uint key)
     {
-        var tray = typeof(RokidDiyStation.App.TrayApplicationContext);
-        var register = tray.GetMethod(
-            "RegisterHotkeys",
-            BindingFlags.NonPublic | BindingFlags.Instance);
-
-        Assert.NotNull(register);
-
-        // The label is a string literal in the IL, so a leftover label
-        // means a leftover shortcut.
-        var literals = StringLiteralsIn(register!);
-
-        Assert.DoesNotContain(literals, l => l.Contains(label));
+        foreach (var (_, candidates) in HotkeyCandidates.Actions)
+        {
+            // A candidate with only Ctrl held is the old, colliding
+            // shortcut coming back.
+            Assert.DoesNotContain(candidates,
+                candidate => candidate.Key == key
+                             && candidate.Modifiers == NativeMethods.MOD_CTRL);
+        }
     }
 
     /// <summary>
@@ -258,32 +149,9 @@ public class HotkeyModifierTests
     [Fact]
     public void Every_Action_Has_More_Than_One_Candidate()
     {
-        var tray = typeof(RokidDiyStation.App.TrayApplicationContext);
-        var register = tray.GetMethod(
-            "RegisterHotkeys",
-            BindingFlags.NonPublic | BindingFlags.Instance);
-
-        Assert.NotNull(register);
-
-        var literals = StringLiteralsIn(register!);
-
-        // Each action's labels name a combination.  Count the distinct
-        // actions that have a fallback list: "pin panel here",
-        // "forget the panel", "recenter", "show/hide window" and
-        // "bring the mouse back".
-        var actions = new[]
+        foreach (var (action, candidates) in HotkeyCandidates.Actions)
         {
-            "pin panel here",
-            "forget the panel",
-            "recenter",
-            "show/hide window",
-            "bring the mouse back",
-        };
-
-        foreach (var action in actions)
-        {
-            var count = literals.Count(l => l.Contains(action));
-            Assert.True(count >= 2,
+            Assert.True(candidates.Length >= 2,
                 $"the \"{action}\" action must offer more than one candidate "
                 + "combination, so a shortcut is not lost when one is owned");
         }

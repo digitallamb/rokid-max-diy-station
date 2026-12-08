@@ -25,6 +25,36 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// Show the combinations that actually registered.
+    /// </summary>
+    /// <remarks>
+    /// Called by the tray once the bindings exist.  The window cannot
+    /// know them itself: a fallback depends on which combinations the
+    /// machine has free, so a hardcoded hint here would name a key the
+    /// app does not hold - which is exactly what happened to the tray
+    /// menu when Ctrl+Shift+Win+Alt+Space fell back to F1.
+    /// </remarks>
+    public void ApplyHotkeyLabels(HotkeyLabels labels)
+    {
+        AnchorHotkeyText.Text = labels.PinPanel;
+        ResetHotkeyText.Text = labels.ForgetPanel;
+        RecenterHotkeyText.Text = labels.Recenter;
+        CalibrateHotkeyText.Text = labels.CalibrateGyro;
+        ShowHideHotkeyText.Text = labels.ShowHideWindow;
+        MouseHotkeyText.Text = labels.BringMouseBack;
+
+        // The world-lock explanation told the user which key brings the
+        // panel back; that key is a fallback too, so it comes from the
+        // same binding rather than from the sentence.
+        const string behaviour =
+            "The panel stays exactly where you put it. Turning your head slides it "
+            + "across the display and then off the edge, like a screen on a wall. ";
+        StrictWorldLockRadio.ToolTip = labels.Recenter == HotkeyText.NotRegistered
+            ? behaviour + "Bring it back with Recenter view in the tray menu."
+            : behaviour + $"{labels.Recenter} brings it back.";
+    }
+
+    /// <summary>
     /// Attach the spatial station and wire its live readouts.
     /// </summary>
     public void AttachStation(Spatial.SpatialStation station)

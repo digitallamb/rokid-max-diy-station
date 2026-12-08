@@ -27,6 +27,16 @@ public sealed class TrayApplicationContext
     private HotkeyBinding? _showHotkey;
     private HotkeyBinding? _pinHotkey;
     private HotkeyBinding? _calibrateHotkey;
+
+    // The menu items that name a hotkey, kept so their headers can be
+    // rebuilt once registration has decided which combination is
+    // bound.  The menu is built in the constructor, before any
+    // RegisterHotKey call, so its first headers say "not registered";
+    // RefreshHotkeyLabels replaces them with the truth.
+    private System.Windows.Controls.MenuItem? _pinItem;
+    private System.Windows.Controls.MenuItem? _forgetItem;
+    private System.Windows.Controls.MenuItem? _recenterItem;
+    private System.Windows.Controls.MenuItem? _calibrateItem;
     private bool _quitting;
 
     /// <summary>
@@ -154,10 +164,20 @@ public sealed class TrayApplicationContext
         menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Close the spatial display", Command = new RelayCommand(_ => CloseSpatialDisplay()) });
         menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Bring the mouse back", Command = new RelayCommand(_ => SnapCursorHome()) });
         menu.Items.Add(new System.Windows.Controls.Separator());
-        menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Pin panel here (Ctrl+Shift+Win+Alt+Space)", Command = new RelayCommand(_ => _tracking.SetAnchorHere()) });
-        menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Forget the panel (Ctrl+Shift+Win+Alt+R)",     Command = new RelayCommand(_ => _tracking.ResetAnchor()) });
-        menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Recenter view (Ctrl+Shift+Win+Alt+C)",        Command = new RelayCommand(_ => _mainWindow.Recenter()) });
-        menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Calibrate the gyro (Ctrl+Shift+Win+Alt+K)", Command = new RelayCommand(_ => _mainWindow.Calibrate()) });
+        // The combination is not known yet: it is decided by
+        // RegisterHotKey, which can fall back to another key when
+        // Windows or another app owns the first choice.  Naming one
+        // here from memory is exactly the desync this avoids, so the
+        // placeholder is honest and RefreshHotkeyLabels fixes it as
+        // soon as registration has run.
+        _pinItem = new System.Windows.Controls.MenuItem { Header = HotkeyText.MenuHeader("Pin panel here", _spaceHotkey), Command = new RelayCommand(_ => _tracking.SetAnchorHere()) };
+        _forgetItem = new System.Windows.Controls.MenuItem { Header = HotkeyText.MenuHeader("Forget the panel", _rHotkey), Command = new RelayCommand(_ => _tracking.ResetAnchor()) };
+        _recenterItem = new System.Windows.Controls.MenuItem { Header = HotkeyText.MenuHeader("Recenter view", _cHotkey), Command = new RelayCommand(_ => _mainWindow.Recenter()) };
+        _calibrateItem = new System.Windows.Controls.MenuItem { Header = HotkeyText.MenuHeader("Calibrate the gyro", _calibrateHotkey), Command = new RelayCommand(_ => _mainWindow.Calibrate()) };
+        menu.Items.Add(_pinItem);
+        menu.Items.Add(_forgetItem);
+        menu.Items.Add(_recenterItem);
+        menu.Items.Add(_calibrateItem);
         menu.Items.Add(new System.Windows.Controls.Separator());
         menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Reload the app", Command = new RelayCommand(_ => Reload()) });
         menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Quit", Command = new RelayCommand(_ => Quit()) });
@@ -554,11 +574,6 @@ public sealed class TrayApplicationContext
         //
         // If registration fails (another app owns the hotkey) we log a
         // warning but the in-window buttons still work.
-        var all = HotkeyNativeMethods.MOD_CTRL
-                | HotkeyNativeMethods.MOD_SHIFT
-                | HotkeyNativeMethods.MOD_ALT
-                | HotkeyNativeMethods.MOD_WIN;
-
         // "Pin panel here" is the action the user reaches for most, so
         // it gets a list of candidates rather than a single one.
         //
@@ -572,32 +587,19 @@ public sealed class TrayApplicationContext
         // The alternates are FUNCTION keys, deliberately: the letter
         // combinations are spoken for by the other actions, and two
         // actions cannot share one combination.
-        _spaceHotkey = TryHotkeyWithFallback(1, "pin panel here", new[]
-        {
-            (all, 0x20u, "Ctrl+Shift+Win+Alt+Space"),
-            (all, 0x70u, "Ctrl+Shift+Win+Alt+F1"),
-            (all, 0x71u, "Ctrl+Shift+Win+Alt+F2"),
-        });
+        _spaceHotkey = TryHotkeyWithFallback(1, "pin panel here", HotkeyCandidates.PinPanel);
         if (_spaceHotkey is not null)
             _spaceHotkey.Pressed += () => _tracking.SetAnchorHere();
         else
             _mainWindow.AppendLog("No free hotkey found for \"pin panel here\" — use the tray menu.");
 
-        _rHotkey = TryHotkeyWithFallback(2, "forget the panel", new[]
-        {
-            (all, 0x52u, "Ctrl+Shift+Win+Alt+R"),
-            (all, 0x72u, "Ctrl+Shift+Win+Alt+F3"),
-        });
+        _rHotkey = TryHotkeyWithFallback(2, "forget the panel", HotkeyCandidates.ForgetPanel);
         if (_rHotkey is not null)
             _rHotkey.Pressed += () => _tracking.ResetAnchor();
         else
             _mainWindow.AppendLog("No free hotkey found for \"forget the panel\" — use the tray menu.");
 
-        _cHotkey = TryHotkeyWithFallback(3, "recenter", new[]
-        {
-            (all, 0x43u, "Ctrl+Shift+Win+Alt+C"),
-            (all, 0x73u, "Ctrl+Shift+Win+Alt+F4"),
-        });
+        _cHotkey = TryHotkeyWithFallback(3, "recenter", HotkeyCandidates.Recenter);
         if (_cHotkey is not null)
             _cHotkey.Pressed += () => _mainWindow.Recenter();
         else
@@ -606,11 +608,7 @@ public sealed class TrayApplicationContext
         // Re-learning the gyro bias is the action a user reaches for
         // when the panel has begun to slide away, so it gets its own
         // key rather than living only in the tray menu.
-        _calibrateHotkey = TryHotkeyWithFallback(6, "calibrate the gyro", new[]
-        {
-            (all, 0x4Bu, "Ctrl+Shift+Win+Alt+K"),
-            (all, 0x76u, "Ctrl+Shift+Win+Alt+F7"),
-        });
+        _calibrateHotkey = TryHotkeyWithFallback(6, "calibrate the gyro", HotkeyCandidates.CalibrateGyro);
         if (_calibrateHotkey is not null)
             _calibrateHotkey.Pressed += () => _mainWindow.Calibrate();
         else
@@ -620,12 +618,7 @@ public sealed class TrayApplicationContext
         // the intended combo, but other apps can own it on some
         // machines, so fall back to a list of alternates rather than
         // silently losing the feature.
-        _showHotkey = TryHotkeyWithFallback(4, "show/hide window", new[]
-        {
-            (all, 0x48u, "Ctrl+Shift+Win+Alt+H"),
-            (all, 0x74u, "Ctrl+Shift+Win+Alt+F5"),
-            (all, 0x53u, "Ctrl+Shift+Win+Alt+S"),
-        });
+        _showHotkey = TryHotkeyWithFallback(4, "show/hide window", HotkeyCandidates.ShowHide);
         if (_showHotkey is not null)
             _showHotkey.Pressed += () => ToggleMainWindow();
         else
@@ -637,16 +630,49 @@ public sealed class TrayApplicationContext
         // feels lost.  This is the recovery action, and it gets the
         // easiest-to-reach combo because it is the one users need
         // most often.
-        _pinHotkey = TryHotkeyWithFallback(5, "bring the mouse back", new[]
-        {
-            (all, 0x50u, "Ctrl+Shift+Win+Alt+P"),
-            (all, 0x47u, "Ctrl+Shift+Win+Alt+G"),
-            (all | HotkeyNativeMethods.MOD_NOREPEAT, 0x75u, "Ctrl+Shift+Win+Alt+F6"),
-        });
+        _pinHotkey = TryHotkeyWithFallback(5, "bring the mouse back", HotkeyCandidates.BringMouseBack);
         if (_pinHotkey is not null)
             _pinHotkey.Pressed += () => SnapCursorHome();
         else
             _mainWindow.AppendLog("No free hotkey found for \"bring the mouse back\" — use the tray menu.");
+
+        RefreshHotkeyLabels();
+    }
+
+    /// <summary>
+    /// Name the combinations that registration actually produced, in
+    /// the tray menu and in the settings window's hints.
+    /// </summary>
+    /// <remarks>
+    /// This runs after <see cref="RegisterHotkeys"/>, never before: a
+    /// combination is only known once RegisterHotKey has accepted one,
+    /// and the fallback chain means the accepted one may not be the
+    /// first candidate.  Every string comes from the HotkeyBinding
+    /// itself (<see cref="HotkeyText.MenuHeader(string, HotkeyBinding?)"/>),
+    /// so the menu cannot claim a key the app does not hold - and an
+    /// action with no binding says "not registered" instead.
+    ///
+    /// The result is logged because the menu is otherwise invisible
+    /// to a check: the line is the artifact that proves the header
+    /// text and the registration agree.
+    /// </remarks>
+    private void RefreshHotkeyLabels()
+    {
+        if (_pinItem is null || _forgetItem is null
+            || _recenterItem is null || _calibrateItem is null)
+            return;
+
+        _pinItem.Header = HotkeyText.MenuHeader("Pin panel here", _spaceHotkey);
+        _forgetItem.Header = HotkeyText.MenuHeader("Forget the panel", _rHotkey);
+        _recenterItem.Header = HotkeyText.MenuHeader("Recenter view", _cHotkey);
+        _calibrateItem.Header = HotkeyText.MenuHeader("Calibrate the gyro", _calibrateHotkey);
+
+        _mainWindow.ApplyHotkeyLabels(HotkeyLabels.From(
+            _spaceHotkey, _rHotkey, _cHotkey, _calibrateHotkey, _showHotkey, _pinHotkey));
+
+        _mainWindow.AppendLog(
+            $"Tray labels: {_pinItem.Header} | {_forgetItem.Header} | "
+            + $"{_recenterItem.Header} | {_calibrateItem.Header}");
     }
 
     /// <summary>
@@ -662,14 +688,19 @@ public sealed class TrayApplicationContext
     private HotkeyBinding? TryHotkeyWithFallback(
         int id,
         string action,
-        (uint Modifiers, uint Key, string Label)[] candidates)
+        (uint Modifiers, uint Key)[] candidates)
     {
-        foreach (var (modifiers, key, label) in candidates)
+        foreach (var (modifiers, key) in candidates)
         {
             var hk = TryHotkey(id, modifiers, key);
             if (hk is not null)
             {
-                _mainWindow.AppendLog($"Hotkey {label} bound to \"{action}\".");
+                // The name is read back from the binding, not from the
+                // candidate that was requested.  They hold the same two
+                // numbers by construction, and this keeps the log, the
+                // tray menu and the settings window from ever
+                // disagreeing about which key is held.
+                _mainWindow.AppendLog($"Hotkey {hk.Text} bound to \"{action}\".");
                 return hk;
             }
         }

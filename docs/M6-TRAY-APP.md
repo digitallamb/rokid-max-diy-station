@@ -3,7 +3,9 @@
 `RokidDiyStation.App` is the Windows shell for the DIY spatial-anchor
 station.  It hosts an H.NotifyIcon (tray icon) and a small WPF
 settings window, owns the lifetime of the M5 spatial-anchor pipeline,
-and ships with the same hotkey behaviour as the M5 CLI (Space, R, C).
+and registers the same global hotkeys as the M5 CLI - the
+`Ctrl+Shift+Win+Alt+<key>` combinations, with an automatic fallback
+key when another application already owns the first choice.
 
 ## Quick start
 
@@ -51,29 +53,46 @@ write — temp file then `File.Replace`).  All 12 fields:
 | `FovDegrees` | `60` | Output FOV hint (consumers may ignore) |
 | `Autostart` | `false` | Write HKCU\…\Run value on save |
 | `StartMinimised` | `true` | Start hidden in tray on launch |
-| `AnchorHotkey` | `Space` | Display only — actual key hard-coded |
-| `ResetHotkey` | `R` | Display only |
-| `RecenterHotkey` | `C` | Display only |
+| `AnchorHotkey` | `Ctrl+Shift+Win+Alt+Space` | Stored only — see below |
+| `ResetHotkey` | `Ctrl+Shift+Win+Alt+R` | Stored only |
+| `RecenterHotkey` | `Ctrl+Shift+Win+Alt+C` | Stored only |
 | `AxisRemap` | `XYZ` | Permutation; future use |
 
-The hotkey *labels* are stored for the UI but the actual hotkeys are
-hard-coded to Space / R / C using the Win32 `RegisterHotKey` API on
-a per-id basis.  Changing them in the settings file is a no-op
-until the UI exposes remapping.
+These three fields are carried for compatibility and nothing reads
+them — changing them in the settings file has no effect.  The tray
+menu and the settings window name the combination that
+`RegisterHotKey` actually accepted, never a string kept beside the
+request: the text is built from the `HotkeyBinding` itself (see
+`HotkeyText`), so a fallback key is what the user sees.
 
 ## Global hotkeys
 
-Registered via P/Invoke on a hidden WPF message window after the
-settings window loads:
+Registered via P/Invoke on a hidden WPF message-only window after
+the settings window loads.  Each action offers a list of candidates;
+the first one that `RegisterHotKey` accepts is the one that is bound:
 
-| Key | Action |
-|---|---|
-| **Space** | `TrackingService.SetAnchorHere()` |
-| **R** | `TrackingService.ResetAnchor()` |
-| **C** | `MainWindow.Recenter()` (placeholder log line) |
+| Action | First choice | Fallbacks |
+|---|---|---|
+| Pin panel here | `Ctrl+Shift+Win+Alt+Space` | `…F1`, `…F2` |
+| Forget the panel | `Ctrl+Shift+Win+Alt+R` | `…F3` |
+| Recenter view | `Ctrl+Shift+Win+Alt+C` | `…F4` |
+| Calibrate the gyro | `Ctrl+Shift+Win+Alt+K` | `…F7` |
+| Show/hide settings | `Ctrl+Shift+Win+Alt+H` | `…F5`, `…S` |
+| Bring the mouse back | `Ctrl+Shift+Win+Alt+P` | `…G`, `…F6` |
 
-If another app already owns one of these hotkeys, the registration
-fails silently — the corresponding key does nothing.
+`…` is `Ctrl+Shift+Win+Alt+`.  The fallback list exists because a
+combination can belong to another application or to Windows itself —
+measured on the machine this was developed on,
+`Ctrl+Shift+Win+Alt+Space` was already taken, so *pin panel here*
+was bound to `Ctrl+Shift+Win+Alt+F1`.
+
+A fallback is not silent.  Registration logs
+`Hotkey <combination> bound to "<action>".`, and the tray menu and
+the settings window are built from the same `HotkeyBinding`
+(`HotkeyText.MenuHeader` / `HotkeyLabels`), so they name the
+combination that is actually held.  If every candidate is owned, the
+item says `(not registered)` instead of claiming a key the app does
+not hold, and the log records the failure.
 
 ## Autostart
 
@@ -125,7 +144,8 @@ The window has 6 sections (top to bottom):
 2. **Output (FreePIE UDP)** — host, port, max Hz, smoothing sliders.
 3. **Tracking** — magnetometer checkbox, emit-raw-position checkbox,
    FOV slider.
-4. **Hotkeys** — read-only labels (Space / R / C).
+4. **Hotkeys** — read-only labels, filled from the bindings that
+   registered (a fallback shows the key that was actually bound).
 5. **System** — autostart, start-minimised, "Save settings" button.
 6. **Status log** — ring buffer of 200 lines with timestamps.
 

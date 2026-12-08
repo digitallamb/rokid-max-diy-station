@@ -16,6 +16,18 @@ public sealed class HotkeyBinding : IDisposable
     public int Id { get; }
     public uint Modifiers { get; }
     public uint Key { get; }
+
+    /// <summary>
+    /// The combination as the user should see it, built from the
+    /// numbers this binding was registered with.
+    /// </summary>
+    /// <remarks>
+    /// Everything that names a shortcut - the tray menu, the settings
+    /// window, the "bound to" log line - reads this, so a fallback
+    /// cannot be described as the combination that was actually lost.
+    /// </remarks>
+    public string Text => HotkeyText.Format(Modifiers, Key);
+
     public event Action? Pressed;
 
     private bool _registered;
