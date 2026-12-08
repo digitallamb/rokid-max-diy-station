@@ -46,12 +46,13 @@ public partial class MainWindow : Window
         // The world-lock explanation told the user which key brings the
         // panel back; that key is a fallback too, so it comes from the
         // same binding rather than from the sentence.
-        const string behaviour =
+        var recenter = labels.Recenter == HotkeyText.NotRegistered
+            ? "Recenter view in the tray menu"
+            : labels.Recenter;
+        StrictWorldLockRadio.ToolTip =
             "The panel stays exactly where you put it. Turning your head slides it "
-            + "across the display and then off the edge, like a screen on a wall. ";
-        StrictWorldLockRadio.ToolTip = labels.Recenter == HotkeyText.NotRegistered
-            ? behaviour + "Bring it back with Recenter view in the tray menu."
-            : behaviour + $"{labels.Recenter} brings it back.";
+            + "across the display and then off the edge, like a screen on a wall. "
+            + $"{recenter} brings it back.";
     }
 
     /// <summary>

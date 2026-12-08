@@ -9,14 +9,12 @@
 // On the machine this was developed on Windows owns
 // Ctrl+Shift+Win+Alt+Space, so "pin panel here" registers
 // Ctrl+Shift+Win+Alt+F1 through the fallback chain - while the menu
-// still said Space, a combination the app does not hold.  The fix is
-// to build the text from the HotkeyBinding that RegisterHotKey
-// accepted (HotkeyText), so the menu, the settings window and the
-// "bound to" log line read the same two numbers.
+// still said Space, a combination the app does not hold.
 //
-// These tests pin that down: a fallback names the fallback key, the
-// no-repeat flag is not printed as if the user pressed it, and an
-// action with no binding says so instead of claiming a combination.
+// These tests pin down the text that is built from the HotkeyBinding
+// itself: a fallback names the fallback key, the no-repeat flag is not
+// printed as if the user pressed it, and an action with no binding
+// says so instead of claiming a combination.
 
 using Xunit;
 using NativeMethods = RokidDiyStation.App.HotkeyNativeMethods;
@@ -29,31 +27,49 @@ public class HotkeyLabelTests
         NativeMethods.MOD_CTRL | NativeMethods.MOD_SHIFT
         | NativeMethods.MOD_ALT | NativeMethods.MOD_WIN;
 
-    /// <summary>
-    /// The combination every working hotkey on this machine carries.
-    /// </summary>
     private const string Prefix = "Ctrl+Shift+Win+Alt+";
+
+    /// <summary>Every action's candidate list.</summary>
+    private static readonly (uint Modifiers, uint Key)[][] EveryAction =
+    {
+        HotkeyCandidates.PinPanel,
+        HotkeyCandidates.ForgetPanel,
+        HotkeyCandidates.Recenter,
+        HotkeyCandidates.CalibrateGyro,
+        HotkeyCandidates.ShowHide,
+        HotkeyCandidates.BringMouseBack,
+    };
 
     [Fact]
     public void A_Fallback_Names_The_Key_That_Was_Bound()
     {
-        // "pin panel here" falls back to F1 here, because Windows
-        // already owns the Space combination.  The header must name
-        // F1, not the combination the app asked for first.
-        var header = HotkeyText.MenuHeader("Pin panel here", All, 0x70u);
+        RunOnSta(() =>
+        {
+            // "pin panel here" falls back to F1 here, because Windows
+            // already owns the Space combination.  The header must
+            // name F1, not the combination the app asked for first.
+            using var binding = new RokidDiyStation.App.HotkeyBinding(
+                id: 9610, modifiers: All, key: 0x70u);   // F1
 
-        Assert.Equal("Pin panel here (Ctrl+Shift+Win+Alt+F1)", header);
-        Assert.Contains(HotkeyText.Format(All, 0x70u), header);
+            Assert.Equal(Prefix + "F1", binding.Text);
+            Assert.Equal(
+                "Pin panel here (Ctrl+Shift+Win+Alt+F1)",
+                HotkeyText.MenuHeader("Pin panel here", binding));
+        });
     }
 
     [Fact]
     public void The_First_Candidate_Is_Named_When_It_Is_The_One_Bound()
     {
-        var (modifiers, key) = HotkeyCandidates.PinPanel[0];
+        RunOnSta(() =>
+        {
+            using var binding = new RokidDiyStation.App.HotkeyBinding(
+                id: 9611, modifiers: All, key: HotkeyCandidates.PinPanel[0].Key);
 
-        Assert.Equal(
-            "Pin panel here (Ctrl+Shift+Win+Alt+Space)",
-            HotkeyText.MenuHeader("Pin panel here", modifiers, key));
+            Assert.Equal(
+                "Pin panel here (Ctrl+Shift+Win+Alt+Space)",
+                HotkeyText.MenuHeader("Pin panel here", binding));
+        });
     }
 
     [Fact]
@@ -61,33 +77,11 @@ public class HotkeyLabelTests
     {
         // When every candidate is owned, the item must not claim a
         // combination the app does not hold.
-        var header = HotkeyText.MenuHeader("Pin panel here", null, null);
+        var header = HotkeyText.MenuHeader("Pin panel here", null);
 
         Assert.Equal($"Pin panel here ({HotkeyText.NotRegistered})", header);
         Assert.DoesNotContain("Ctrl", header);
         Assert.DoesNotContain("Space", header);
-    }
-
-    /// <summary>
-    /// The binding itself is the text's source, not just its numbers.
-    /// </summary>
-    /// <remarks>
-    /// This is the object the "bound to" log line comes from, so a
-    /// label built through it cannot disagree with the log.
-    /// </remarks>
-    [Fact]
-    public void The_Binding_Object_Supplies_The_Key()
-    {
-        RunOnSta(() =>
-        {
-            using var binding = new RokidDiyStation.App.HotkeyBinding(
-                id: 9610, modifiers: All, key: 0x70u);   // F1
-
-            Assert.Equal(Prefix + "F1", binding.Text);
-            Assert.Contains(
-                binding.Text,
-                HotkeyText.MenuHeader("Pin panel here", binding));
-        });
     }
 
     [Fact]
@@ -111,7 +105,7 @@ public class HotkeyLabelTests
     }
 
     /// <summary>
-    /// Every candidate in the table must carry all four modifiers.
+    /// Every candidate must carry all four modifiers.
     /// </summary>
     /// <remarks>
     /// The labels are generated now, so nothing else would catch a
@@ -121,9 +115,9 @@ public class HotkeyLabelTests
     [Fact]
     public void Every_Candidate_Keeps_The_Four_Modifiers()
     {
-        foreach (var (action, candidates) in HotkeyCandidates.Actions)
+        foreach (var candidates in EveryAction)
         {
-            Assert.True(candidates.Length > 0, $"{action} has no candidate at all");
+            Assert.NotEmpty(candidates);
             Assert.All(candidates, candidate =>
                 Assert.Equal(All, candidate.Modifiers & All));
         }

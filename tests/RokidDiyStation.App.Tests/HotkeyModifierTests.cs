@@ -51,6 +51,17 @@ public class HotkeyModifierTests
         NativeMethods.MOD_ALT |
         NativeMethods.MOD_WIN;
 
+    /// <summary>Every action's candidate list.</summary>
+    private static readonly (uint Modifiers, uint Key)[][] EveryCandidates =
+    {
+        HotkeyCandidates.PinPanel,
+        HotkeyCandidates.ForgetPanel,
+        HotkeyCandidates.Recenter,
+        HotkeyCandidates.CalibrateGyro,
+        HotkeyCandidates.ShowHide,
+        HotkeyCandidates.BringMouseBack,
+    };
+
     private static void RunOnSta(Action action)
     {
         Exception? failure = null;
@@ -94,9 +105,9 @@ public class HotkeyModifierTests
     [Fact]
     public void The_Tray_Registers_The_Four_Modifier_Combination()
     {
-        foreach (var (action, candidates) in HotkeyCandidates.Actions)
+        foreach (var candidates in EveryCandidates)
         {
-            Assert.True(candidates.Length > 0, $"{action} has no candidate");
+            Assert.NotEmpty(candidates);
             Assert.All(candidates, candidate =>
                 Assert.Equal(AllModifiers, candidate.Modifiers & AllModifiers));
         }
@@ -126,7 +137,7 @@ public class HotkeyModifierTests
     [InlineData(0x43u)]   // Ctrl+C
     public void The_Old_Combinations_Are_Not_Used_Anymore(uint key)
     {
-        foreach (var (_, candidates) in HotkeyCandidates.Actions)
+        foreach (var candidates in EveryCandidates)
         {
             // A candidate with only Ctrl held is the old, colliding
             // shortcut coming back.
@@ -149,11 +160,11 @@ public class HotkeyModifierTests
     [Fact]
     public void Every_Action_Has_More_Than_One_Candidate()
     {
-        foreach (var (action, candidates) in HotkeyCandidates.Actions)
+        foreach (var candidates in EveryCandidates)
         {
             Assert.True(candidates.Length >= 2,
-                $"the \"{action}\" action must offer more than one candidate "
-                + "combination, so a shortcut is not lost when one is owned");
+                "every action must offer more than one candidate combination, "
+                + "so a shortcut is not lost when one is owned");
         }
     }
 

@@ -76,17 +76,4 @@ internal static class HotkeyCandidates
         (All, 0x47u),                       // G
         (All | MOD_NOREPEAT, 0x75u),        // F6
     };
-
-    /// <summary>
-    /// Every action with its candidates, for tests and documentation.
-    /// </summary>
-    internal static readonly (string Action, (uint Modifiers, uint Key)[] Candidates)[] Actions =
-    {
-        ("pin panel here", PinPanel),
-        ("forget the panel", ForgetPanel),
-        ("recenter", Recenter),
-        ("calibrate the gyro", CalibrateGyro),
-        ("show/hide window", ShowHide),
-        ("bring the mouse back", BringMouseBack),
-    };
 }

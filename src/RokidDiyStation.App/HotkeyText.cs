@@ -49,28 +49,14 @@ public static class HotkeyText
     }
 
     /// <summary>The combination, or <see cref="NotRegistered"/>.</summary>
-    public static string Describe(uint? modifiers, uint? key)
-        => modifiers is null || key is null
-            ? NotRegistered
-            : Format(modifiers.Value, key.Value);
-
-    /// <summary>The combination, or <see cref="NotRegistered"/>.</summary>
     public static string Describe(HotkeyBinding? binding)
-        => binding is null ? NotRegistered : Describe(binding.Modifiers, binding.Key);
-
-    /// <summary>
-    /// A menu item's header, naming the combination that was bound.
-    /// </summary>
-    public static string MenuHeader(string action, uint? modifiers, uint? key)
-        => $"{action} ({Describe(modifiers, key)})";
+        => binding?.Text ?? NotRegistered;
 
     /// <summary>
     /// A menu item's header, naming the combination that was bound.
     /// </summary>
     public static string MenuHeader(string action, HotkeyBinding? binding)
-        => binding is null
-            ? MenuHeader(action, null, null)
-            : MenuHeader(action, binding.Modifiers, binding.Key);
+        => $"{action} ({Describe(binding)})";
 
     private static string KeyName(uint key) => key switch
     {

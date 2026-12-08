@@ -33,6 +33,7 @@ public sealed class TrayApplicationContext
     // bound.  The menu is built in the constructor, before any
     // RegisterHotKey call, so its first headers say "not registered";
     // RefreshHotkeyLabels replaces them with the truth.
+    private System.Windows.Controls.MenuItem? _mouseItem;
     private System.Windows.Controls.MenuItem? _pinItem;
     private System.Windows.Controls.MenuItem? _forgetItem;
     private System.Windows.Controls.MenuItem? _recenterItem;
@@ -162,14 +163,15 @@ public sealed class TrayApplicationContext
         menu.Items.Add(new System.Windows.Controls.Separator());
         menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Open the spatial display", Command = new RelayCommand(_ => OpenSpatialDisplay()) });
         menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Close the spatial display", Command = new RelayCommand(_ => CloseSpatialDisplay()) });
-        menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Bring the mouse back", Command = new RelayCommand(_ => SnapCursorHome()) });
-        menu.Items.Add(new System.Windows.Controls.Separator());
-        // The combination is not known yet: it is decided by
+        // The combinations are not known yet: they are decided by
         // RegisterHotKey, which can fall back to another key when
         // Windows or another app owns the first choice.  Naming one
         // here from memory is exactly the desync this avoids, so the
         // placeholder is honest and RefreshHotkeyLabels fixes it as
         // soon as registration has run.
+        _mouseItem = new System.Windows.Controls.MenuItem { Header = HotkeyText.MenuHeader("Bring the mouse back", _pinHotkey), Command = new RelayCommand(_ => SnapCursorHome()) };
+        menu.Items.Add(_mouseItem);
+        menu.Items.Add(new System.Windows.Controls.Separator());
         _pinItem = new System.Windows.Controls.MenuItem { Header = HotkeyText.MenuHeader("Pin panel here", _spaceHotkey), Command = new RelayCommand(_ => _tracking.SetAnchorHere()) };
         _forgetItem = new System.Windows.Controls.MenuItem { Header = HotkeyText.MenuHeader("Forget the panel", _rHotkey), Command = new RelayCommand(_ => _tracking.ResetAnchor()) };
         _recenterItem = new System.Windows.Controls.MenuItem { Header = HotkeyText.MenuHeader("Recenter view", _cHotkey), Command = new RelayCommand(_ => _mainWindow.Recenter()) };
@@ -658,10 +660,11 @@ public sealed class TrayApplicationContext
     /// </remarks>
     private void RefreshHotkeyLabels()
     {
-        if (_pinItem is null || _forgetItem is null
+        if (_mouseItem is null || _pinItem is null || _forgetItem is null
             || _recenterItem is null || _calibrateItem is null)
             return;
 
+        _mouseItem.Header = HotkeyText.MenuHeader("Bring the mouse back", _pinHotkey);
         _pinItem.Header = HotkeyText.MenuHeader("Pin panel here", _spaceHotkey);
         _forgetItem.Header = HotkeyText.MenuHeader("Forget the panel", _rHotkey);
         _recenterItem.Header = HotkeyText.MenuHeader("Recenter view", _cHotkey);
@@ -671,8 +674,8 @@ public sealed class TrayApplicationContext
             _spaceHotkey, _rHotkey, _cHotkey, _calibrateHotkey, _showHotkey, _pinHotkey));
 
         _mainWindow.AppendLog(
-            $"Tray labels: {_pinItem.Header} | {_forgetItem.Header} | "
-            + $"{_recenterItem.Header} | {_calibrateItem.Header}");
+            $"Tray labels: {_mouseItem.Header} | {_pinItem.Header} | "
+            + $"{_forgetItem.Header} | {_recenterItem.Header} | {_calibrateItem.Header}");
     }
 
     /// <summary>
