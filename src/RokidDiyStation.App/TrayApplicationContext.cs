@@ -154,10 +154,10 @@ public sealed class TrayApplicationContext
         menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Close the spatial display", Command = new RelayCommand(_ => CloseSpatialDisplay()) });
         menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Bring the mouse back", Command = new RelayCommand(_ => SnapCursorHome()) });
         menu.Items.Add(new System.Windows.Controls.Separator());
-        menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Pin panel here (Ctrl+Space)", Command = new RelayCommand(_ => _tracking.SetAnchorHere()) });
-        menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Forget the panel (Ctrl+R)",     Command = new RelayCommand(_ => _tracking.ResetAnchor()) });
-        menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Recenter view (Ctrl+C)",        Command = new RelayCommand(_ => _mainWindow.Recenter()) });
-        menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Calibrate the gyro (Ctrl+K)", Command = new RelayCommand(_ => _mainWindow.Calibrate()) });
+        menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Pin panel here (Ctrl+Shift+Win+Alt+Space)", Command = new RelayCommand(_ => _tracking.SetAnchorHere()) });
+        menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Forget the panel (Ctrl+Shift+Win+Alt+R)",     Command = new RelayCommand(_ => _tracking.ResetAnchor()) });
+        menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Recenter view (Ctrl+Shift+Win+Alt+C)",        Command = new RelayCommand(_ => _mainWindow.Recenter()) });
+        menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Calibrate the gyro (Ctrl+Shift+Win+Alt+K)", Command = new RelayCommand(_ => _mainWindow.Calibrate()) });
         menu.Items.Add(new System.Windows.Controls.Separator());
         menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Reload the app", Command = new RelayCommand(_ => Reload()) });
         menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Quit", Command = new RelayCommand(_ => Quit()) });

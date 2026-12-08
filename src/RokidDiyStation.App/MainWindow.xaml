@@ -115,7 +115,7 @@
                 <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="8,8,0,0">
                     <RadioButton x:Name="StrictWorldLockRadio" GroupName="WorldLock" Content="Strict world-lock"
                                  Checked="OnWorldLockModeChanged" Margin="0,0,16,0"
-                                 ToolTip="The panel stays exactly where you put it. Turning your head slides it across the display and then off the edge, like a screen on a wall. Ctrl+C brings it back."/>
+                                 ToolTip="The panel stays exactly where you put it. Turning your head slides it across the display and then off the edge, like a screen on a wall. Ctrl+Shift+Win+Alt+C brings it back."/>
                     <RadioButton x:Name="ComfortConeRadio" GroupName="WorldLock" Content="Comfort cone (tag-along)"
                                  Checked="OnWorldLockModeChanged"
                                  ToolTip="The classic AR behaviour: the panel is rigid inside a cone and is dragged back towards your gaze outside it. It follows your head during a turn."/>
